@@ -147,7 +147,7 @@ sudo xbps-install -S \
   iwd impala openresolv wireguard-tools \
   udisks2 ntfs-3g exfatprogs \
   cups cups-filters cups-browsed avahi nss-mdns brother-brlaser \
-  snapper-rollback grub-btrfs cronie chrony socklog-void tlp fwupd \
+  snapper-rollback grub-btrfs cronie chrony socklog-void tlp fwupd earlyoom \
   git git-lfs github-cli mise uv neovim gcc starship bash-completion fzf fd ripgrep zoxide eza bat delta \
   lazygit tmux ncurses-term lf chafa poppler-utils firefox ffmpeg curl jq lsof stow unzip \
   bats bats-support bats-assert \
@@ -204,11 +204,11 @@ done
 `udisks2` (§11) and `fprintd` (§6) are D-Bus activated and deliberately never
 appear here.
 There is no `snapper-timeline`/`snapper-cleanup` runit service on Void —
-cron does that. `ls /var/service` once §14–§15 are done:
+cron does that. `ls /var/service` once §14–§15 and §18 are done:
 
 ```text
 agetty-tty1..6 avahi-daemon bluetoothd chronyd cronie cups-browsed cupsd dbus dhcpcd
-elogind grub-btrfs ip6tables iptables iwd nanoklogd polkitd snapperd socklog-unix
+earlyoom elogind grub-btrfs ip6tables iptables iwd nanoklogd polkitd snapperd socklog-unix
 tlp udevd
 ```
 
@@ -234,14 +234,14 @@ sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 maro
 ```sh
 git clone https://github.com/marovargovcik/dotfiles ~/dotfiles
 rm ~/.bash_profile ~/.bashrc                        # /etc/skel copies block the symlinks
-mkdir -p ~/.ssh ~/.local/bin ~/.local/lib ~/.local/share ~/.local/state ~/.config/gh ~/.config/containers ~/.claude ~/.codex
+mkdir -p ~/.ssh ~/.local/bin ~/.local/lib ~/.local/share ~/.local/state ~/.config/gh ~/.config/containers ~/.claude ~/.codex ~/.sbt/1.0
 cd ~/dotfiles && stow */
 ```
 
 **Create the real directories first** — stow symlinks any missing directory
 whole, and your private keys, binaries, the `gh` token, Podman's connection
-list and Claude Code's and Codex's sessions and credentials would then live
-inside the repo. `chmod 700 ~/.ssh` after creating it.
+list, Claude Code's and Codex's sessions and credentials and sbt's caches would
+then live inside the repo. `chmod 700 ~/.ssh` after creating it.
 
 What the packages provide, so you know what *not* to write by hand:
 
@@ -502,7 +502,7 @@ lpoptions -p Brother_DCP-1610W_series | grep -o "printer-make-and-model='[^']*'"
 
 `cupsd.conf`, `cups-files.conf` and `cups-browsed.conf` are untouched defaults.
 `printers.conf` and `subscriptions.conf` are written by cupsd once the queue
-exists, so they show as MODIFIED in the §18 drift check. Web UI:
+exists, so they show as MODIFIED in the §19 drift check. Web UI:
 `http://localhost:631`.
 
 ## 11. Removable media: udisks2 + fuzzel
@@ -681,7 +681,34 @@ pkill wireplumber; pkill pipewire; swaymsg exec pipewire
 cd && rm -rf /tmp/st && sudo xbps-remove -R innoextract lilv
 ```
 
-## 18. Audit on a rebuilt machine
+## 18. Out of memory: earlyoom
+
+With RAM and swap both full the kernel thrashes swap instead of killing
+anything, and the machine freezes. earlyoom kills first (under 10% RAM and 10%
+swap free): JVMs before anything else, never sway, foot or the tmux server, and
+each kill pops a notification.
+
+```sh
+sudo install -m 0644 -o root -g root /dev/stdin /etc/sv/earlyoom/conf <<'END'
+# ./run expands OPTS unquoted: no spaces, quotes or globs in the regexes.
+OPTS="--prefer ^java$ --avoid ^(sway|foot|tmux:.server)$ -N /etc/sv/earlyoom/notify"
+END
+sudo install -m 0755 -o root -g root /dev/stdin /etc/sv/earlyoom/notify <<'END'
+#!/bin/sh
+# Runs as root after each kill. mako listens on the session bus, whose address
+# only the session's processes have.
+pid=$(pgrep -xo mako) || exit 0
+bus=$(tr '\0' '\n' </proc/"$pid"/environ | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
+exec setpriv --reuid="$(stat -c %u /proc/"$pid")" --regid="$(stat -c %g /proc/"$pid")" --init-groups \
+  env DBUS_SESSION_BUS_ADDRESS="$bus" \
+  notify-send -u critical -a earlyoom "Out of memory" "Killed $EARLYOOM_NAME (pid $EARLYOOM_PID)"
+END
+sudo ln -s /etc/sv/earlyoom /var/service/
+sudo env EARLYOOM_NAME=test EARLYOOM_PID=0 /etc/sv/earlyoom/notify   # a notification pops up
+grep earlyoom /var/log/socklog/daemon/current | tail -3              # "earlyoom v1.9.0", thresholds
+```
+
+## 19. Audit on a rebuilt machine
 
 ```sh
 cat /sys/power/mem_sleep                          # s2idle [deep]
@@ -702,6 +729,7 @@ sudo tlp-stat -s | grep -E 'TLP status|Mode'
 fwupdmgr get-devices >/dev/null && echo fwupd-ok
 swaymsg -t get_inputs | jq -r '.[] | select(.type=="touchpad") | .name'   # SynPS/2 Synaptics TouchPad
 ls /etc/cron.monthly/btrfs-scrub
+pgrep -a earlyoom                                 # … --prefer ^java$ …
 wpctl status | grep -A3 Filters                  # Dolby_Balanced_smart_filter
 fc-match -v sans | grep -E 'hintstyle|rgba'       # hintstyle: 3, rgba: 1
 podman info --format '{{.Host.Security.Rootless}}'   # true
@@ -732,7 +760,7 @@ Expected modified set, 20 files: `fstab group passwd subuid subgid sudoers`
 `cups/{printers,subscriptions}.conf` — those last two are cupsd's own runtime
 state, not hand edits. Anything else is undocumented drift.
 
-## 19. Maintenance
+## 20. Maintenance
 
 ```sh
 sudo snapper -c root create --description "pre-update"
@@ -766,7 +794,7 @@ sudo sv restart polkitd      # only for polkit
 | `/etc/fstab` | §1.2 (`xgenfstab`; subvol on every btrfs line) |
 | `/etc/hostname` `/etc/rc.conf` `/etc/default/libc-locales` | §1.3 |
 | `/etc/conf.d/snapper` `/etc/snapper/configs/root` | `snapper create-config` + `set-config` (§1.3) |
-| `/var/service/*` | §2–3, §14–15 |
+| `/var/service/*` | §2–3, §14–15, §18 |
 | `/etc/fonts/conf.d/10-sub-pixel-rgb.conf` `/etc/fonts/conf.d/10-hinting-full.conf` | §2 (symlinks) |
 | `/etc/elogind/logind.conf` `/etc/elogind/sleep.conf` `/etc/pam.d/swaylock` | §6 |
 | `/etc/default/grub` `/etc/dracut.conf.d/resume.conf` | §6 (UUID machine-specific) |
@@ -779,5 +807,6 @@ sudo sv restart polkitd      # only for polkit
 | `/etc/sudoers.d/wg` | §13 |
 | `/etc/iptables/{iptables,ip6tables}.rules` | §14 |
 | `/etc/tlp.conf` (shipped) `/etc/tlp.d/` | §15 |
+| `/etc/sv/earlyoom/conf` `/etc/sv/earlyoom/notify` | §18 |
 | `/var/log/socklog/*` `/etc/sv/{socklog-unix,nanoklogd}` | `socklog-void`, untouched defaults (§2–3) |
 | everything else under `~` | stow packages in this repo |
