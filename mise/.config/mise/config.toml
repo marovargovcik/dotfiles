@@ -1,5 +1,6 @@
 [tools]
 claude = "latest"
+codex = "latest"
 java = "zulu-25"
 lefthook = "2.2.2"
 node = "26"

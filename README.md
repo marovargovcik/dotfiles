@@ -234,14 +234,14 @@ sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 maro
 ```sh
 git clone https://github.com/marovargovcik/dotfiles ~/dotfiles
 rm ~/.bash_profile ~/.bashrc                        # /etc/skel copies block the symlinks
-mkdir -p ~/.ssh ~/.local/bin ~/.local/lib ~/.local/share ~/.local/state ~/.config/gh ~/.config/containers ~/.claude
+mkdir -p ~/.ssh ~/.local/bin ~/.local/lib ~/.local/share ~/.local/state ~/.config/gh ~/.config/containers ~/.claude ~/.codex
 cd ~/dotfiles && stow */
 ```
 
 **Create the real directories first** — stow symlinks any missing directory
 whole, and your private keys, binaries, the `gh` token, Podman's connection
-list and Claude Code's sessions and credentials would then live inside the
-repo. `chmod 700 ~/.ssh` after creating it.
+list and Claude Code's and Codex's sessions and credentials would then live
+inside the repo. `chmod 700 ~/.ssh` after creating it.
 
 What the packages provide, so you know what *not* to write by hand:
 
@@ -254,9 +254,10 @@ What the packages provide, so you know what *not* to write by hand:
 | `fuzzel` | launcher lists only `~/.config/fuzzel/applications`, which is not in git |
 | `ssh` | `~/.ssh/config` only — never a key |
 | `gh` | `config.yml` only; `hosts.yml` holds the token and stays out |
-| `tmux` | prefix ctrl+space, vi copy mode, prefix+e picks text from the pane (extrakto). `tt`: a session per repo with Claude Code in `orch`, a window per task in its own worktree, archived and restored with it |
+| `tmux` | prefix ctrl+space, vi copy mode, prefix+e picks text from the pane (extrakto). `tt`: a session per repo with an agent in `orch`, a window per task in its own worktree, archived and restored with it; prefix+a moves agents between Claude Code and Codex |
 | `xdg` | lowercase `~/downloads` and other user folders; file dialogs that open lf instead of a GTK window |
 | `claude` | `~/.claude/CLAUDE.md` only, Claude Code's global instructions (tt tasks) |
+| `codex` | `~/.codex/AGENTS.md`, the same instructions for Codex, and `hooks.json`, tt's agent state |
 | the rest | app configs; comments in the files say why |
 
 Add an app to the launcher:
@@ -299,6 +300,13 @@ jq 'reduce (["SessionStart", null, "start"], ["UserPromptSubmit", null, "working
     .hooks[$e] = ((.hooks[$e] // []) | map(select(.hooks[0].command | startswith("tt state") | not)))
         + [{hooks: [{type: "command", command: "tt state \($s)", timeout: 5}]} + if $m then {matcher: $m} else {} end])' \
     "$f" > "$f.new" && mv "$f.new" "$f"
+
+# Codex: the first one asks to trust tt's hooks, and each repo (its worktrees
+# follow); trust both.
+codex login
+
+# A repo's CLAUDE.md reaches Codex as AGENTS.md, in the repo:
+ln -s CLAUDE.md AGENTS.md
 ```
 
 **What installs what:** xbps, unless one of these applies:
