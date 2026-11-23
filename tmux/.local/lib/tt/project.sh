@@ -83,7 +83,7 @@ add_worktree() {
 # new [-p prompt] [branch] [base]: a worktree and window for the repo in $PWD, the agent started on the prompt;
 # prints the pane, for whoever handed the task off to follow it with tt read.
 new() {
-    local prompt='' opt OPTIND=1 branch base root path pane
+    local prompt='' opt OPTIND=1 branch base root path pane agent
     while getopts p: opt; do
         case $opt in p) prompt=$OPTARG ;; *) exit 2 ;; esac
     done
@@ -95,7 +95,9 @@ new() {
     path=$(worktree_path "$root" "$branch")
     [ -e "$path" ] && die "$path already exists"
     add_worktree "$root" "$path" "$branch" "$base"
-    pane=$(open_task "$root" "$path" "$(agent_cmd "$path" new "$prompt")")
+    agent=$(provider)
+    pane=$(open_task "$root" "$path" "$(resume_cmd "$agent" '' '')")
+    [ -z "$prompt" ] || mux_handoff "$pane" "$agent" "$prompt"
     mux_focus_new "$pane"
     echo "$pane"
 }

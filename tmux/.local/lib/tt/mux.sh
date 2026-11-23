@@ -68,6 +68,72 @@ mux_send() {
     tmux send-keys -t "$1" Enter
 }
 
+# mux_input_row <pane> <agent>: the row containing the cursor in the agent's bracketed-paste TUI.
+mux_input_row() {
+    local cmd paste row
+    read -r cmd paste row < <(tmux display -p -t "$1" '#{pane_current_command} #{bracket_paste_flag} #{cursor_y}') &&
+        [ "$cmd" = "$2" ] && [ "$paste" = 1 ] && tmux capture-pane -p -t "$1" -S "$row" -E "$row"
+}
+
+# mux_first_prompt <pane> <agent> <file>: wait for an empty composer, including when a trust dialog comes first.
+# Paste once, give the TUI time to process it, then submit once. Its hook confirms the submission.
+mux_first_prompt() {
+    local pane=$1 agent=$2 file=$3 row i ready marker screen draft first buffer=${3##*/}
+    case $agent in
+    claude) marker=❯ ready='^❯[[:space:] ]*(Try ".*")?[[:space:] ]*$' ;;
+    codex) marker=› ready='^› Ask Codex to do anything[[:space:]]*$' ;;
+    esac
+    first=$(head -c 64 "$file")
+    first=${first%%$'\n'*}
+    local live_input="#{&&:#{==:#{pane_current_command},$agent},#{bracket_paste_flag}}"
+    for ((i = 0; i < 120; i++)); do
+        row=$(mux_input_row "$pane" "$agent") && [[ $row =~ $ready ]] && break
+        tmux has-session -t "$pane" || return 1
+        sleep 0.5
+    done
+    ((i < 120)) || return 1
+
+    tmux load-buffer -b "$buffer" "$file" || return 1
+    tmux if-shell -F -t "$pane" "$live_input" \
+        "paste-buffer -r -p -d -b $buffer -t $pane" "delete-buffer -b $buffer" || return 1
+    sleep 1
+    row=$(mux_input_row "$pane" "$agent") && [[ ! $row =~ $ready ]] || return 1
+    screen=$(tmux capture-pane -J -p -t "$pane") || return 1
+    draft=$'\n'$screen
+    [[ $draft == *$'\n'"$marker"* ]] || return 1
+    draft=${draft##*$'\n'"$marker"}
+    draft=${draft#?} # The space (nonbreaking in Claude) after the composer marker.
+    [[ $draft == '[Pasted'* || $draft == "$first"* ]] || return 1
+    tmux if-shell -F -t "$pane" "$live_input" "send-keys -t $pane Enter" || return 1
+
+    for ((i = 0; i < 30; i++)); do
+        row=$(tmux display -p -t "$pane" '#{@agent}:#{@agent_state}') || return 1
+        case $row in
+        "$agent":working | "$agent":done | "$agent":blocked) return 0 ;;
+        esac
+        sleep 1
+    done
+    return 1
+}
+
+# mux_handoff <pane> <agent> <prompt>: gives a just-started agent its first prompt by pasting it in, in the background,
+# instead of on its command line: Claude Code and Codex name a conversation (and so the terminal title,
+# #{pane_title}) only from a prompt typed in. The prompt stays in a file, tagged on the pane, until the agent takes it.
+mux_handoff() {
+    local file
+    file=$(mktemp "${TMPDIR:-/tmp}/tt-handoff.XXXXXX")
+    printf %s "$3" >"$file"
+    tmux set -p -t "$1" @tt_handoff "$file"
+    (
+        if mux_first_prompt "$1" "$2" "$file"; then
+            rm -f "$file"
+            tmux set -pu -t "$1" @tt_handoff
+        else
+            tmux display-message "tt: delivery to $1 unconfirmed. Hand-off saved in $file"
+        fi
+    ) </dev/null >/dev/null 2>&1 3>&- &
+}
+
 # mux_tasks: every task window: window, path, agent state, repo, conversation title.
 mux_tasks() {
     tmux list-windows -a -F "$(formats '#{window_id}' '#{@task_path}' "$live_state" '#{@repo}' "$title")" 2>/dev/null |

@@ -14,14 +14,22 @@ teardown() {
 }
 
 @test "a new branch gets a worktree, a task window in the repo's session and claude on the prompt" {
-    run "$tt" new -p 'fix the login' feat/login </dev/null
+    stub_composer claude '❯ '
+    local prompt=$'fix the login\nand its tests'
+    run "$tt" new -p "$prompt" feat/login </dev/null
     assert_success
     path=$TT_WORKTREES/app/feat-login
     assert_output "$(tmux display -p -t "$(window_of "$path")" '#{pane_id}')"
     assert_equal "$(git -C "$path" branch --show-current)" feat/login
     assert_equal "$(tag "$(window_of "$path")" @task)" feat/login
     assert_equal "$(tag "$(window_of "$path")" window_name)" feat/login
-    eventually claude_ran "$path" 'fix the login'
+    eventually test -f "$tmp/claude.input"
+    assert_equal "$(cat "$tmp/claude.input")" "$prompt"
+    grep -Fx "$path"$'\t' "$tmp/claude.args"
+    saved=$(tag "$output" @tt_handoff)
+    assert_equal "$(cat "$saved")" "$prompt"
+    agent_in "$output" working
+    eventually test ! -e "$saved"
 }
 
 @test "the repo's session comes first, tagged, with claude resuming in orch" {
@@ -37,11 +45,25 @@ teardown() {
 
 @test "with codex active, the task and a new repo session's orch start codex, orch resuming its newest" {
     provider codex
+    stub_composer codex '› Ask Codex to do anything'
     run "$tt" new -p 'fix the login' feat/login </dev/null
     assert_success
-    eventually codex_ran "$tmp/app" 'resume --last'
-    eventually codex_ran "$TT_WORKTREES/app/feat-login" 'fix the login'
+    eventually test -f "$tmp/codex.input"
+    assert_equal "$(cat "$tmp/codex.input")" 'fix the login'
+    grep -F "$tmp/app"$'\tresume ' "$tmp/codex.args" | grep -F -- '--last'
+    run ! grep -F -- 'fix the login' "$tmp/codex.args"
     [ ! -e "$tmp/claude.log" ]
+}
+
+@test "a trust dialog keeps the hand-off pending" {
+    provider codex
+    stub_composer codex '› 1. Trust and continue'
+    run "$tt" new -p 'fix the login' feat/login </dev/null
+    assert_success
+    eventually shows "$output" 'Trust and continue'
+    sleep 2
+    assert_equal "$(cat "$(tag "$output" @tt_handoff)")" 'fix the login'
+    [ ! -e "$tmp/codex.input" ]
 }
 
 @test "a new branch starts from the given base, without tracking it" {

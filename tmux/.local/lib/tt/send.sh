@@ -17,7 +17,8 @@ send() {
     [ "$cmd" = "$agent" ] || agent=
     if [ -z "$agent" ]; then
         is_shell "$cmd" || die "$pane is running $cmd, not a shell; nothing sent"
-        mux_run "$pane" "$(agent_cmd "$cwd" new "$handoff")"
+        mux_run "$pane" "$(agent_cmd "$cwd" new '')"
+        mux_handoff "$pane" "$(provider)" "$handoff"
         echo "$pane: started $(provider)"
         return
     fi

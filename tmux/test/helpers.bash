@@ -83,6 +83,31 @@ printf "%s\n" "$@" >"'"$tmp"'/fzf.args"
 grep -E -- "$FZF_PICK" "'"$tmp"'/fzf.in"'
 }
 
+# stub_composer <agent> <screen>: an agent whose TUI shows the screen, waits for a bracketed paste and a separate
+# Enter, then records the bytes submitted in $tmp/<agent>.input.
+stub_composer() {
+    local agent=$1 prompt=$2
+    stub "$agent" "printf '%s\t%s\n' \"\$PWD\" \"\$*\" >>'$tmp/$agent.args'
+exec -a '$agent' python3 '$tmp/composer.py' '$prompt' '$tmp/$agent.input'"
+    cat >"$tmp/composer.py" <<'PYTHON'
+import os, sys, tty
+
+prompt, dest = sys.argv[1:]
+tty.setraw(0)
+os.write(1, b"\x1b[?2004h" + prompt.encode() + b"\r\x1b[2C")
+data = bytearray()
+while not data.endswith(b"\x1b[201~"):
+    data.extend(os.read(0, 1))
+assert data.startswith(b"\x1b[200~")
+body = data[6:-6]
+os.write(1, b"\r\x1b[K" + prompt.split()[0].encode() + b" " + body)
+assert os.read(0, 1) == b"\r"
+with open(dest, "wb") as f:
+    f.write(body)
+os.read(0, 1)
+PYTHON
+}
+
 # provider <agent>: the agent new panes start, as tt switch sets it.
 provider() {
     mkdir -p "$XDG_STATE_HOME/tt"

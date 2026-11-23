@@ -40,18 +40,22 @@ teardown() {
 @test "a shell starts claude on the hand-off, in its directory" {
     shell=$(tmux new-window -d -P -F '#{pane_id}' -t keep: -c "$tmp/app")
     eventually runs "$shell" bash
+    stub_composer claude '❯ '
     run "$tt" send "$shell" 'a long hand-off'
     assert_output "$shell: started claude"
-    eventually claude_ran "$tmp/app" 'a long hand-off'
+    eventually test -f "$tmp/claude.input"
+    assert_equal "$(cat "$tmp/claude.input")" 'a long hand-off'
 }
 
 @test "with codex active, a shell starts codex" {
     provider codex
     shell=$(tmux new-window -d -P -F '#{pane_id}' -t keep: -c "$tmp/app")
     eventually runs "$shell" bash
+    stub_composer codex '› Ask Codex to do anything'
     run "$tt" send "$shell" 'a hand-off'
     assert_output "$shell: started codex"
-    eventually codex_ran "$tmp/app" 'a hand-off'
+    eventually test -f "$tmp/codex.input"
+    assert_equal "$(cat "$tmp/codex.input")" 'a hand-off'
 }
 
 @test "a codex pane gets the hand-off pasted and submitted" {
