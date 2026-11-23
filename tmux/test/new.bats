@@ -46,12 +46,32 @@ teardown() {
 @test "with codex active, the task and a new repo session's orch start codex, orch resuming its newest" {
     provider codex
     stub_composer codex '› Ask Codex to do anything'
-    run "$tt" new -p 'fix the login' feat/login </dev/null
+    mv "$tmp/bin/codex" "$tmp/codex-composer"
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub codex 'while [ ! -f "$TT_WORKTREES/ready" ]; do sleep 0.1; done
+exec "'"$tmp"'/codex-composer" "$@"'
+    run python3 - "$tt" <<'PYTHON'
+import os, signal, subprocess, sys
+
+with subprocess.Popen(
+    [sys.argv[1], "new", "-p", "fix the login", "feat/login"],
+    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, start_new_session=True,
+) as tt:
+    status = tt.wait(timeout=5)
+    # The caller's execution environment reaps its process group on exit.
+    try:
+        os.killpg(tt.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    sys.stdout.buffer.write(tt.stdout.readline())
+    sys.exit(status)
+PYTHON
     assert_success
+    touch "$TT_WORKTREES/ready"
     eventually test -f "$tmp/codex.input"
     assert_equal "$(cat "$tmp/codex.input")" 'fix the login'
     grep -F "$tmp/app"$'\tresume ' "$tmp/codex.args" | grep -F -- '--last'
-    run ! grep -F -- 'fix the login' "$tmp/codex.args"
+    run -1 grep -F -- 'fix the login' "$tmp/codex.args"
     [ ! -e "$tmp/claude.log" ]
 }
 
