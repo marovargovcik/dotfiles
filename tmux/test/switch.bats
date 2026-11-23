@@ -27,13 +27,15 @@ teardown() {
     agent_in "$task"
     run "$tt" switch codex </dev/null
     assert_success
-    assert_line "$orch: claude → codex"
-    assert_line "$task: claude → codex"
+    assert_line "2 agents, and new panes, start on codex (gpt-6.2-sol)"
+    assert_line "$orch: claude → codex (gpt-6.2-sol)"
+    assert_line "$task: claude → codex (gpt-6.2-sol)"
     eventually prompted codex "$path" "moved this pane from Claude Code to you"
     prompted codex "$path" "$tmp/t/claude-${task#%}"
     prompted codex "$tmp/app" "$tmp/t/claude-${orch#%}"
+    eventually grep -qxF "$path$(printf '\t')gpt-6.2-sol" "$tmp/codex.model"
     run "$tt" switch
-    assert_output codex
+    assert_output "codex (gpt-6.2-sol)"
     "$tt" new other </dev/null
     eventually codex_ran "$TT_WORKTREES/app/other" ''
 }
@@ -86,7 +88,7 @@ EOF
     agent_in "$orch"
     agent_in "$task"
     run "$tt" switch codex "$task"
-    assert_output "$task: claude → codex"
+    assert_output "$task: claude → codex (gpt-6.2-sol)"
     eventually runs "$task" codex
     assert runs "$orch" claude
     run "$tt" switch
@@ -99,7 +101,8 @@ EOF
     "$tt" switch codex "$task"
     agent_in "$task" "" codex
     run "$tt" switch codex
-    assert_output "$orch: claude → codex"
+    assert_output "1 agent, and new panes, start on codex (gpt-6.2-sol)
+$orch: claude → codex (gpt-6.2-sol)"
     run "$tt" switch codex "$task"
     assert_output "$task: on codex already"
 }
@@ -108,11 +111,13 @@ EOF
     agent_in "$task" working
     run "$tt" switch codex </dev/null
     assert_failure
-    assert_output "$task app:task is working
+    assert_output "0 agents, and new panes, start on codex (gpt-6.2-sol)
+$task app:task is working
 tt: left as they are; --force switches them too"
     assert runs "$task" claude
     run "$tt" switch --force codex </dev/null
-    assert_output "$task: claude → codex"
+    assert_output "1 agent, and new panes, start on codex (gpt-6.2-sol)
+$task: claude → codex (gpt-6.2-sol)"
 }
 
 @test "a blocked agent's question goes along" {
@@ -141,8 +146,58 @@ exec '"$real"' "$@"'
     "$tt" switch --menu "$task" client
     run grep -e → "$tmp/menu"
     assert_output "-this pane → claude
-this pane → codex
+this pane → codex (gpt-6.2-sol)
 -all panes → claude
-all panes → codex (2)"
+all panes → codex (gpt-6.2-sol) (2)"
+    grep -qxF " agents: new ones start claude " "$tmp/menu"
     grep -qxF "run-shell -b \"$tt switch --force codex $task >/dev/null\"" "$tmp/menu"
+}
+
+@test "--model: what tt starts the agent on from now on, whatever Codex's own config says" {
+    agent_in "$task"
+    run "$tt" switch --model gpt-6-luna codex "$task"
+    assert_output "$task: claude → codex (gpt-6-luna)"
+    eventually grep -qxF "$path$(printf '\t')gpt-6-luna" "$tmp/codex.model"
+    run "$tt" switch
+    assert_output claude
+    run "$tt" switch --model opus
+    assert_output "claude (opus)"
+    "$tt" new other </dev/null
+    eventually claude_ran "$TT_WORKTREES/app/other" '--model opus'
+    run "$tt" switch --model default
+    assert_output claude
+}
+
+@test "a codex model has to be one in Codex's cache" {
+    mkdir -p "$HOME/.codex"
+    echo '{"models": [{"slug": "gpt-6.2-sol", "visibility": "list"}, {"slug": "gpt-reserve", "visibility": "hide"},
+        {"slug": "gpt-6.2-astra", "visibility": "list"}]}' >"$HOME/.codex/models_cache.json"
+    run "$tt" switch --model gpt-9 codex
+    assert_failure
+    assert_output "tt: codex has no model gpt-9; it has: gpt-6.2-sol gpt-6.2-astra"
+    run "$tt" switch
+    assert_output claude
+    "$tt" switch --set-model codex gpt-reserve
+    provider codex
+    run "$tt" switch
+    assert_output "codex (gpt-reserve)"
+}
+
+@test "the menu picks Codex's model from its cache, then shows the agents menu again" {
+    real=$(command -v tmux)
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub tmux '[ "$1" = display-menu ] && { printf "%s\n" "$@" >"'"$tmp"'/menu"; exit; }
+exec '"$real"' "$@"'
+    mkdir -p "$HOME/.codex"
+    echo '{"models": [{"slug": "gpt-6.2-sol", "description": "Fast", "visibility": "list"},
+        {"slug": "gpt-6.2-astra", "description": "Most capable", "visibility": "list"}]}' >"$HOME/.codex/models_cache.json"
+    provider codex
+    "$tt" switch --menu "$task" client
+    grep -qxF " agents: new ones start codex · gpt-6.2-sol " "$tmp/menu"
+    grep -qxF "codex model: gpt-6.2-sol" "$tmp/menu"
+    "$tt" switch --models "$task" client
+    run grep -e '^-\{0,1\}gpt-' "$tmp/menu"
+    assert_output "-gpt-6.2-sol  Fast
+gpt-6.2-astra  Most capable"
+    grep -qxF "run-shell -b \"$tt switch --set-model codex gpt-6.2-astra; $tt switch --menu $task client\"" "$tmp/menu"
 }

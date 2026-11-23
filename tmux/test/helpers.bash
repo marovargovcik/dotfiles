@@ -60,12 +60,17 @@ printf "%s\t%s\n" "$PWD" "${a//$'"'\\n'"'/ }" >>"'"$tmp"'/claude.log"
 exec -a claude cat'
 }
 
-# stub_codex: codex as stub_claude has claude, logging to $tmp/codex.log without the flags every codex gets.
+# stub_codex: codex as stub_claude has claude, logging to $tmp/codex.log without the flags every codex gets; the model
+# (-m) goes to $tmp/codex.model, after its directory.
 stub_codex() {
     # shellcheck disable=SC2016 # expanded by the stub
     stub codex 'args=()
 while [ $# -gt 0 ]; do
-    case $1 in -s | -a | -c) shift ;; *) args+=("$1") ;; esac
+    case $1 in
+    -s | -a | -c) shift ;;
+    -m) printf "%s\t%s\n" "$PWD" "$2" >>"'"$tmp"'/codex.model" && shift ;;
+    *) args+=("$1") ;;
+    esac
     shift
 done
 a="${args[*]}"
