@@ -39,27 +39,38 @@ switch_pane() {
     tmux set -u "${p[@]}" @agent \; set -u "${p[@]}" @agent_session \; set -u "${p[@]}" @agent_state \; \
         set -u "${p[@]}" @agent_seen
     run_agent "$pane" "$to" '' "$waiting" "$conv"
-    echo "$pane: $from → $to"
+    echo "$pane: $from → $(on "$to")"
 }
 
-# switch_cmd [--force] [claude|codex] [pane...]: moves the panes given, or every agent pane (then also what new panes
-# start), to the agent; panes on it already stay. A working agent stays too unless --force, or the person asks for it
-# at a terminal. With no agent given, prints what new panes start.
+# switch_cmd [--force] [--model <model>] [claude|codex] [pane...]: moves the panes given, or every agent pane (then
+# also what new panes start), to the agent; panes on it already stay. A working agent stays too unless --force, or the
+# person asks for it at a terminal. --model sets the model tt starts the agent on (default: back to tt's own), the
+# agent new panes start when none is given; alone, it moves nothing. With neither: what new panes start, on what model.
 switch_cmd() {
-    local force='' to pane agent state where conv picked=() working=() self='' answer rc=0 pids=() i
-    if [ "${1:-}" = --force ]; then
-        force=1
+    local force='' model='' set_m='' name to pane agent state where conv picked=() working=() self='' answer rc=0 pids=() i
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --force) force=1 ;;
+        --model)
+            [ $# -gt 1 ] || die "--model needs a model"
+            model=$2 set_m=1
+            shift
+            ;;
+        *) break ;;
+        esac
         shift
-    fi
+    done
     to=${1:-}
     case $to in
     '')
-        provider
+        [ -z "$set_m" ] || pick_model "$(provider)" "$model"
+        on "$(provider)"
         return
         ;;
     claude | codex) shift ;;
     *) die "switch to claude or codex" ;;
     esac
+    [ -z "$set_m" ] || pick_model "$to" "$model"
     for pane; do
         agent=$(tmux display -p -t "$pane" "#{?$live,#{@agent},}" 2>/dev/null) || die "no pane $pane"
         [ -n "$agent" ] || die "$pane runs no agent"
@@ -78,6 +89,12 @@ switch_cmd() {
             picked+=("$pane$us$agent$us$state$us$conv")
         fi
     done < <(agent_panes | fields)
+    if [ $# -eq 0 ]; then
+        i=${#picked[@]}
+        [ -z "$self" ] || i=$((i + 1))
+        [ "$i" = 1 ] && name=agent || name=agents
+        echo "$i $name, and new panes, start on $(on "$to")"
+    fi
     if [ ${#working[@]} -gt 0 ]; then
         printf '%s is working\n' "${working[@]}" >&2
         answer=n
@@ -100,15 +117,28 @@ switch_cmd() {
     return $rc
 }
 
+# pick_model <agent> <model>: sets the model tt starts the agent on, default for tt's own; a codex model has to be one
+# in Codex's cache, when there is one.
+pick_model() {
+    local agent=$1 m=$2
+    [ "$m" != default ] || m=''
+    if [ "$agent" = codex ] && [ -n "$m" ] && [ -f "$codex_models_file" ] &&
+        ! codex_models all | cut -f1 | grep -qxF -- "$m"; then
+        die "codex has no model $m; it has: $(codex_models | cut -f1 | paste -sd ' ' -)"
+    fi
+    set_model "$agent" "$m"
+}
+
 # menu <pane> <client>: tt switch as a tmux menu, for a key binding: the pane, or all of them, to either agent; keys
-# c and x (codex), C and X for all. What would change nothing shows greyed out (tmux greys an item whose name starts
-# with -): the pane's own agent, and all to the agent every pane and new ones are on already.
+# c and x (codex), C and X for all, m for Codex's model. What would change nothing shows greyed out (tmux greys an item
+# whose name starts with -): the pane's own agent, and all to the agent every pane and new ones are on already. Each
+# item and the title say the model, so a switch of many panes doesn't land on a costly one unseen.
 menu() {
-    local pane=$1 client=$2 self cur to key name n busy items=()
+    local pane=$1 client=$2 self cur to m key name n busy items=()
     self=$(printf %q "$0")
     cur=$(tmux display -p -t "$pane" "#{?$live,#{@agent},}")
     for to in claude codex; do
-        name="this pane → $to" key=c
+        name="this pane → $(on "$to")" key=c
         [ "$to" = claude ] || key=x
         [ -n "$cur" ] && [ "$cur" != "$to" ] || name=-$name
         items+=("$name" "$key" "run-shell -b \"$self switch --force $to $pane >/dev/null\"")
@@ -117,7 +147,7 @@ menu() {
     for to in claude codex; do
         read -r n busy < <(agent_panes | awk -F'\t' -v a="$to" '$2 != a { n++; if ($3 == "working") b++ }
             END { print n + 0, b + 0 }')
-        name="all panes → $to" key=C
+        name="all panes → $(on "$to")" key=C
         [ "$to" = claude ] || key=X
         if [ "$n" -gt 0 ]; then
             name+=" ($n"
@@ -128,5 +158,26 @@ menu() {
         fi
         items+=("$name" "$key" "run-shell -b \"$self switch --force $to >/dev/null\"")
     done
-    tmux display-menu -c "$client" -t "$pane" -T " agents: new ones start $(provider) " -- "${items[@]}"
+    items+=('' "codex model: $(model codex)" m "run-shell -b \"$self switch --models $pane $client\"")
+    to=$(provider)
+    m=$(model "$to")
+    tmux display-menu -c "$client" -t "$pane" -T " agents: new ones start $to${m:+ · $m} " -- "${items[@]}"
+}
+
+# models_menu <pane> <client>: Codex's models as a tmux menu, from its cache, keys 1 to 9, the one tt starts it on
+# greyed out; picking one makes it that, then shows the agents menu again.
+models_menu() {
+    local pane=$1 client=$2 self cur slug name desc key n=0 items=()
+    self=$(printf %q "$0")
+    cur=$(model codex)
+    while IFS=$us read -r slug name desc; do
+        name="$slug  ${desc:0:50}"
+        [ "$slug" != "$cur" ] || name=-$name
+        key='' n=$((n + 1))
+        [ "$n" -gt 9 ] || key=$n
+        items+=("$name" "$key"
+            "run-shell -b \"$self switch --set-model codex $slug; $self switch --menu $pane $client\"")
+    done < <(codex_models | fields)
+    [ ${#items[@]} -gt 0 ] || items=("-no models: Codex's cache is missing" '' '')
+    tmux display-menu -c "$client" -t "$pane" -T " codex model " -- "${items[@]}"
 }

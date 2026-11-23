@@ -21,11 +21,13 @@
 #   tt count                           blocked agents and finished ones not looked at yet, as a status-line counter
 #   tt orch [session [window]]         goes to the session's next orchestrator window after window
 #   tt orch new [dir [client]]         another orchestrator window in the repo's main checkout, the agent in it
-#   tt switch [--force] [claude|codex] [pane...]
+#   tt switch [--force] [--model <model>] [claude|codex] [pane...]
 #                                      moves the panes, or all agent panes (then new ones start it too), to that
 #                                      agent: it resumes its own conversation there and reads the other's; a working
-#                                      one stays without --force. With no agent: the one new panes start
-#   tt switch --menu <pane> <client>   the same as a tmux menu, for a key binding
+#                                      one stays without --force. --model: what tt starts that agent on from now on
+#                                      (codex: gpt-6.2-sol unless set; default resets). With no agent: the one new
+#                                      panes start, and its model
+#   tt switch --menu <pane> <client>   the same as a tmux menu, for a key binding; m there picks Codex's model
 #   tt state <start|working|done|blocked|clear> [claude|codex]
 #                                      agent hook: tags $TMUX_PANE with the agent's state (hook JSON on stdin),
 #                                      and records it in $XDG_RUNTIME_DIR/agents/<pid>, in tmux or not
@@ -106,12 +108,14 @@ count) count ;;
 switch)
     case ${2:-} in
     --menu) menu "${3:-}" "${4:-}" ;;
+    --models) models_menu "${3:-}" "${4:-}" ;;
+    --set-model) pick_model "${3:-}" "${4:-}" ;;
     *) switch_cmd "${@:2}" ;;
     esac
     ;;
 state) state "${2:-}" "${3:-}" ;;
 *)
-    sed -n '5,31s/^# \{0,1\}//p' "$0" >&2
+    sed -n '5,33s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac

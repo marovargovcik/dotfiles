@@ -24,6 +24,40 @@ set_provider() {
     echo "$1" >"$provider_file"
 }
 
+# Codex's models, as its TUI last fetched them.
+codex_models_file=$HOME/.codex/models_cache.json
+# Codex's model unless tt switch --model set another: its fast everyday one. Not what ~/.codex/config.toml says: the
+# TUI writes that from its own picker, and it may be the most capable model, which spends the usage of many parallel
+# panes in minutes.
+codex_model=gpt-6.2-sol
+
+# model <agent>: the model tt starts the agent on; none for claude unless set (Claude Code picks its own).
+model() {
+    cat "$model_dir/$1" 2>/dev/null && return
+    [ "$1" != codex ] || echo "$codex_model"
+}
+
+# set_model <agent> <model>: makes it the model tt starts the agent on; an empty one goes back to the default.
+set_model() {
+    mkdir -p "$model_dir"
+    if [ -n "$2" ]; then echo "$2" >"$model_dir/$1"; else rm -f "$model_dir/$1"; fi
+}
+
+# codex_models [all]: Codex's models from its cache, a line each: slug, then name and description, tab-separated; the
+# ones its picker lists, or all of them. Nothing without the cache.
+codex_models() {
+    [ -f "$codex_models_file" ] || return 0
+    jq -r --arg all "${1:-}" '.models[] | select($all != "" or .visibility == "list")
+        | [.slug, .display_name, (.description // "")] | @tsv' "$codex_models_file"
+}
+
+# on <agent>: the agent with the model it starts on, as "codex (gpt-6.2-sol)".
+on() {
+    local m
+    m=$(model "$1")
+    echo "$1${m:+ ($m)}"
+}
+
 # claude_dir <dir>: where Claude Code keeps the conversations started in a directory.
 claude_dir() { echo "$HOME/.claude/projects/${1//[^A-Za-z0-9]/-}"; }
 
@@ -40,13 +74,16 @@ session_in() {
 # decides.
 codex_flags="-s danger-full-access -a on-request -c 'approvals_reviewer=\"auto_review\"'"
 
-# resume_cmd <agent> <session> <prompt>: the command that starts the agent, resuming the session if there is one
+# resume_cmd <agent> <session> <prompt>: the command that starts the agent on its model, resuming the session if there is one
 # (for codex, --last resumes its newest in the directory).
 resume_cmd() {
-    local agent=$1 session=$2 prompt=$3
+    local agent=$1 session=$2 prompt=$3 m
+    m=$(model "$agent")
     case $agent in
-    codex) printf 'codex%s %s%s%s' "${session:+ resume}" "$codex_flags" "${session:+ $session}" "$(prompt_arg "$prompt")" ;;
-    *) printf 'claude%s%s' "${session:+ --resume $session}" "$(prompt_arg "$prompt")" ;;
+    codex) printf 'codex%s %s%s%s%s' "${session:+ resume}" "$codex_flags" "${m:+ -m $(printf %q "$m")}" \
+        "${session:+ $session}" "$(prompt_arg "$prompt")" ;;
+    *) printf 'claude%s%s%s' "${m:+ --model $(printf %q "$m")}" "${session:+ --resume $session}" \
+        "$(prompt_arg "$prompt")" ;;
     esac
 }
 

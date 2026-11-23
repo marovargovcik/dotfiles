@@ -8,6 +8,8 @@ trash_root=${XDG_CACHE_HOME:-$HOME/.cache}/tt/trash
 open=${XDG_STATE_HOME:-$HOME/.local/state}/tt/open.tsv
 # The agent new panes start: claude, or what tt switch last set.
 provider_file=${XDG_STATE_HOME:-$HOME/.local/state}/tt/provider
+# The model tt starts each agent on, a file per agent: what tt switch --model last set.
+model_dir=${XDG_STATE_HOME:-$HOME/.local/state}/tt/model
 # Held while tt up runs. A directory: mkdir either makes it or fails, atomically.
 lock=$open.lock
 worktrees=${TT_WORKTREES:-$HOME/.worktrees}

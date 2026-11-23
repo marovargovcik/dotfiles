@@ -254,7 +254,7 @@ What the packages provide, so you know what *not* to write by hand:
 | `fuzzel` | launcher lists only `~/.config/fuzzel/applications`, which is not in git |
 | `ssh` | `~/.ssh/config` only — never a key |
 | `gh` | `config.yml` only; `hosts.yml` holds the token and stays out |
-| `tmux` | prefix ctrl+space, vi copy mode, prefix+e picks text from the pane (extrakto). `tt`: a session per repo with an agent in `orch`, a window per task in its own worktree, archived and restored with it; prefix+a moves agents between Claude Code and Codex |
+| `tmux` | prefix ctrl+space, vi copy mode, prefix+e picks text from the pane (extrakto). `tt`: a session per repo with an agent in `orch`, a window per task in its own worktree, archived and restored with it; prefix+a moves agents between Claude Code and Codex and picks the model tt starts Codex on (`tt switch --model`) |
 | `xdg` | lowercase `~/downloads` and other user folders; file dialogs that open lf instead of a GTK window |
 | `claude` | `~/.claude/CLAUDE.md` only, Claude Code's global instructions (tt tasks) |
 | `codex` | `~/.codex/AGENTS.md`, the same instructions for Codex, and `hooks.json`, tt's agent state |
