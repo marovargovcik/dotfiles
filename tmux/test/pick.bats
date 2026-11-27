@@ -16,8 +16,11 @@ teardown() {
     teardown_tt
 }
 
-# plain: stdin without its colours.
-plain() { sed $'s/\033\\[[0-9;]*m//g'; }
+# plain: stdin without its colours, and without what a row holds out of sight for a search.
+plain() { sed $'s/\033\\[[0-9;]*m//g; s/\t \\{1000\\}.*//'; }
+
+# under <row id>: what the row holds out of sight, for a search to find.
+under() { grep "^$1"$'\t' <<<"$output" | sed $'s/\033\\[[0-9;]*m//g' | grep -o ' \{1000\}.*' | sed 's/^ *//'; }
 
 # rule <width>: a session row's rule.
 rule() { printf '─%.0s' $(seq "$1"); }
@@ -36,6 +39,25 @@ $task|⚠    ├─ .0        blocked  Fix the login  app:1.0
 $shell|     └─ .1        bash     app  app:1.1
 $(tag keep session_id)|  keep $(rule 36) 1 window
 $(tag keep:0 window_id)|  └─ 0 bash       bash     home  keep:0"
+}
+
+@test "a session's row, and a split window's, hold what's under them out of sight, so a search keeps them" {
+    tmux select-pane -t "$task" -T '✳ Fix the login'
+    shell=$(tmux split-window -d -P -F '#{pane_id}' -t "$task" -c "$tmp/app")
+    run "$tt" _pick-rows
+    assert_success
+    under "$(tag app session_id)" | grep -qF 'Fix the login  app:1.0'
+    under "$(tag app session_id)" | grep -qF '└─ .1        bash    app  app:1.1'
+    under "$(tag app:1 window_id)" | grep -qF '└─ .1        bash    app  app:1.1'
+    assert_equal "$(under "$(tag app:0 window_id)")" ""
+    assert_equal "$(under "$shell")" ""
+    under "$(tag keep session_id)" | grep -qF 'home  keep:0'
+}
+
+@test "what a row holds out of sight is a field per row under it" {
+    shell=$(tmux split-window -d -P -F '#{pane_id}' -t "$task" -c "$tmp/app")
+    run "$tt" _pick-rows
+    assert_equal "$(grep "^$(tag app session_id)" <<<"$output" | awk -F'\t' '{ print NF }')" 6
 }
 
 @test "a window's name is shown whole, however long" {

@@ -12,7 +12,9 @@ source "${BASH_SOURCE[0]%/*}/order.sh"
 # rule; windows and panes hang under it as a tree (├─ └─). Window rows show their active pane: the role
 # (◆ orchestrator, or task), the agent's state (or the program), and Claude's conversation title (or the directory).
 # Columns fit their widest value. Each window and pane row ends with session:window[.pane] dimmed, so typing a
-# session name also finds what's under it (fzf can't search hidden fields).
+# session name also finds what's under it (fzf can't search hidden fields). A session's row, and a split window's,
+# end with what's under them, out of sight past the right edge, a field per row: a search keeps the rows above what
+# it finds.
 pick_rows() {
     local role='#{?#{==:#{@role},orchestrator},◆,#{?#{@task},task,}}' format
     format=$(formats '#{session_id}' '#{session_name}' '#{session_windows}' \
@@ -21,6 +23,10 @@ pick_rows() {
         "$live_state" '#{@agent_seen}')
     tmux list-panes -a -F "$format" | in_session_order | LC_ALL=C awk -F'\t' -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
 }
+
+# pick_nth <first>: --nth for pick's rows, each field from the first matched apart, so a query can't match across
+# the rows a session's row holds out of sight.
+pick_nth() { seq -s, "$1" $(($1 + 300)); }
 
 # live <kind>: fzf options, in live_opts, for a picker that reloads with tt _<kind>-rows when told to (tt _notify);
 # --id-nth keeps the cursor on its row across a reload. The socket goes when tt exits.
@@ -52,9 +58,10 @@ pick() {
     self=$(printf %q "$0")
     live pick
     rows=$(pick_rows)
-    list=$(($(cut -f2- <<<"$rows" | sed 's/\x1b\[[0-9;]*m//g' | wc -L) + 4))
+    list=$(($(cut -f2- <<<"$rows" | sed 's/\x1b\[[0-9;]*m//g; s/ \{1000\}.*//' | wc -L) + 4))
     layout="right,$(($(tput cols) - list)),follow,<$((list + 60))(down,50%,follow)"
-    target=$(fzf "${live_opts[@]}" --ansi --no-sort --with-nth=2.. --delimiter='\t' --header="$keys" \
+    target=$(fzf "${live_opts[@]}" --ansi --no-sort --no-hscroll --ellipsis= --with-nth=2.. \
+        --delimiter='\t' --nth="$(pick_nth 1)" --header="$keys" \
         --bind="ctrl-x:execute($self _kill row {1})+reload($self _pick-rows)" \
         --bind="ctrl-s:execute($self _kill session {1})+reload($self _pick-rows)" \
         --bind="ctrl-o:execute-silent($self _pr {1})" \

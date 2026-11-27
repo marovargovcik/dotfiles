@@ -4,6 +4,11 @@
 #   14 directory name, 15 agent state, 16 whether the agent was seen since
 # A row starts with its tmux id and a tab; fzf shows what follows. Columns are as wide as their widest value, so the
 # title gets what's left of the list's width. Run with LC_ALL=C: width() counts characters from UTF-8 bytes.
+#
+# A search keeps its sessions: a session's row also holds the text of every row under it, and a split window's that of
+# its panes, after enough spaces to be past the list's right edge (fzf runs with --no-hscroll). A match anywhere
+# under a session so keeps its row, above the match. Each row's text is a field of its own, which fzf matches apart
+# (--nth names each field), so a query can't match across two rows.
 
 # How urgent an agent's state is: blocked, done and not looked at, working, done and seen, nothing.
 function rank(state, seen) {
@@ -40,14 +45,14 @@ function widen(name, s) { if (width(s) > widths[name]) widths[name] = width(s) }
     # A session: its name in bold, a rule, and its window count.
     if ($1 != session) {
         session = $1; nwindows = 0
-        kind[++n] = "s"; id[n] = $1; session_of[n] = $1
+        kind[++n] = "s"; id[n] = $1; session_of[n] = $1; s = n
         head[n] = sprintf("\033[1m%s\033[0m \033[2m%s %d window%s\033[0m", $2, repeat("─", 40 - width($2)), $3, ($3 == 1 ? "" : "s"))
     }
 
     # A window hangs under its session: index, name, role, then its active pane's doing and info.
     if ($4 != window) {
         window = $4; npane = 0; last_window = (++nwindows == $3)
-        kind[++n] = "w"; id[n] = $4; window_of[n] = $4; session_of[n] = $1; w = n
+        kind[++n] = "w"; id[n] = $4; window_of[n] = $4; session_of[n] = $1; w = n; parent[n] = s
         tree[n] = last_window ? "└─" : "├─"; index_[n] = $5; name[n] = $6; role[n] = $8
         widen("index", $5); widen("name", $6); widen("role", $8)
     }
@@ -58,7 +63,7 @@ function widen(name, s) { if (width(s) > widths[name]) widths[name] = width(s) }
 
     # A pane gets a row of its own only in a window split into several.
     if ($7 > 1) {
-        kind[++n] = "p"; id[n] = $9; rank_[n] = r
+        kind[++n] = "p"; id[n] = $9; rank_[n] = r; parent[n] = w
         tree[n] = (last_window ? "   " : "│  ") (++npane == $7 ? "└─" : "├─"); index_[n] = "." $10
         doing[n] = $12; text[n] = info; tag[n] = $2 ":" $5 "." $10
         widen("pane", index_[n])
@@ -71,7 +76,7 @@ END {
     wh = 2 + 1 + widths["index"] + 1 + widths["name"] + (widths["role"] ? 1 + widths["role"] : 0)
     if (5 + 1 + widths["pane"] > wh) wh = 5 + 1 + widths["pane"]
     for (i = 1; i <= n; i++) {
-        if (kind[i] == "s") { printf "%s\t%s %s\n", id[i], icon(session_rank[session_of[i]]), head[i]; continue }
+        if (kind[i] == "s") { row[i] = icon(session_rank[session_of[i]]) " " head[i]; continue }
         if (kind[i] == "w") {
             h = tree[i] " " pad(index_[i], widths["index"]) " " pad(name[i], widths["name"])
             if (widths["role"]) h = h " " role[i]
@@ -80,6 +85,12 @@ END {
             h = tree[i] " " index_[i]
             ic = icon(rank_[i])
         }
-        printf "%s\t%s %s  %s  %s  \033[2m%s\033[0m\n", id[i], ic, pad(h, wh), pad(doing[i], widths["doing"]), text[i], tag[i]
+        row[i] = sprintf("%s %s  %s  %s  \033[2m%s\033[0m", ic, pad(h, wh), pad(doing[i], widths["doing"]), text[i], tag[i])
+        # What the row says, without its colours, under its window (a pane's) and session.
+        t = row[i]
+        gsub(/\033\[[0-9;]*m/, "", t)
+        for (p = parent[i]; p; p = parent[p]) under[p] = under[p] "\t" t
     }
+    off = repeat(" ", 1000)
+    for (i = 1; i <= n; i++) printf "%s\t%s%s\n", id[i], row[i], under[i] == "" ? "" : "\t" off substr(under[i], 2)
 }
