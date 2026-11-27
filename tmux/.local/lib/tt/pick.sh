@@ -2,23 +2,24 @@
 # tt pick: fuzzy-finds a session, window or pane, as a tree. Also the pickers' shared parts: the preview of a row's
 # pane, and the reload an agent's state change triggers.
 
-# shellcheck source=mux.sh
-source "${BASH_SOURCE[0]%/*}/mux.sh"
+# shellcheck source=order.sh
+source "${BASH_SOURCE[0]%/*}/order.sh"
 
 # pick_rows: pick's rows, like the tree: a session, then each window, then each pane, but only for windows split
-# into several (a one-pane window is its pane). Each row starts with its tmux id ($ session, @ window, % pane), then
-# the agent's state as an icon (a session or window takes the most urgent under it: ⚠ blocked, ✓ done and not
-# looked at, … working, a dim ✓ done and seen). A session row is its name in bold and a rule; windows and panes hang
-# under it as a tree (├─ └─). Window rows show their active pane: the role (◆ orchestrator, or task), the agent's
-# state (or the program), and Claude's conversation title (or the directory). Columns fit their widest value. Each window and pane row ends with session:window[.pane] dimmed,
-# so typing a session name also finds what's under it (fzf can't search hidden fields).
+# into several (a one-pane window is its pane), sessions in tt order's order. Each row starts with its tmux id
+# ($ session, @ window, % pane), then the agent's state as an icon (a session or window takes the most urgent under
+# it: ⚠ blocked, ✓ done and not looked at, … working, a dim ✓ done and seen). A session row is its name in bold and a
+# rule; windows and panes hang under it as a tree (├─ └─). Window rows show their active pane: the role
+# (◆ orchestrator, or task), the agent's state (or the program), and Claude's conversation title (or the directory).
+# Columns fit their widest value. Each window and pane row ends with session:window[.pane] dimmed, so typing a
+# session name also finds what's under it (fzf can't search hidden fields).
 pick_rows() {
     local role='#{?#{==:#{@role},orchestrator},◆,#{?#{@task},task,}}' format
     format=$(formats '#{session_id}' '#{session_name}' '#{session_windows}' \
         '#{window_id}' '#{window_index}' '#{window_name}' '#{window_panes}' "$role" \
         '#{pane_id}' '#{pane_index}' '#{pane_active}' "#{=8:$doing}" "$title" '#{b:pane_current_path}' \
         "$live_state" '#{@agent_seen}')
-    tmux list-panes -a -F "$format" | LC_ALL=C awk -F'\t' -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
+    tmux list-panes -a -F "$format" | in_session_order | LC_ALL=C awk -F'\t' -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
 }
 
 # live <kind>: fzf options, in live_opts, for a picker that reloads with tt _<kind>-rows when told to (tt _notify);
