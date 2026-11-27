@@ -1,11 +1,13 @@
 # shellcheck shell=bash
 # tt ui: tt's pickers as the tabs of one fzf: find (tt pick), agents (tt switch's menu), archive, restore and order.
-# The fzf keeps running in a hidden session, $ui_session, so a shortcut shows it at once: tt ui tells it which tab
-# to show, on its --listen socket, then opens a popup on the client that attaches to the session. A tab change is
-# fzf actions (new rows, header and key bindings), not a new picker. Rows stay current through tt _notify.
+# The fzf keeps running in a session of its own, $ui_session, so a shortcut shows it at once: tt ui tells it which tab
+# to show, on its --listen socket, then switches the client to the session; closing switches it back. Not a popup:
+# one would hold a second tmux client attached to the session, and tmux waits 500ms after each esc there, for
+# answers the popup never gives to its queries. A tab change is fzf actions (new rows, header and key bindings), not
+# a new picker. Rows stay current through tt _notify.
 #
 # find starts without a query: every row has a code (0-9, then a-z, top down), and typing one goes to that row; / starts
-# a search, and esc ends it. A go switches the client the popup is on (switch-client -c) and closes the popup.
+# a search, and esc ends it. A go switches the client the ui was opened on (switch-client -c) to the row.
 
 [ -z "${tt_lib_ui:-}" ] || return 0
 tt_lib_ui=1
@@ -21,25 +23,24 @@ ui_tabs=(find agents archive restore order)
 # fzf listens here, and reads its tab from ui_tab_file: what tt _notify's reload and enter act on.
 ui_sock=$pickers/ui.sock
 ui_tab_file=$pickers/ui.tab
-# find's rows as last listed, for the width of its preview.
-ui_find_cache=$pickers/ui.find
+# How wide find's rows were when last listed, for its preview to take the rest.
+ui_find_width=$pickers/ui.find-width
 ui_codes=0123456789abcdefghijklmnopqrstuvwxyz
 # The keys only one tab binds: find's codes, search and row keys; archive's select-all; order's moves.
-ui_code_keys=$(sed 's/./&,/g; s/,$//' <<<"$ui_codes")
+ui_code_keys=0,1,2,3,4,5,6,7,8,9,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z
 ui_find_keys="$ui_code_keys,/,ctrl-x,ctrl-s,ctrl-o"
 ui_tab_keys="$ui_find_keys,ctrl-a,J,K"
 
 # ui_current: the tab fzf shows.
 ui_current() { cat "$ui_tab_file" 2>/dev/null || echo find; }
 
-# ui_go_cmd: the shell command that goes to the row ({1}): the client the popup is on switches there, and every client
-# on $ui_session detaches, which closes the popup. A client that landed on the session itself (a session killed under
-# it) has switched away first.
+# ui_go_cmd: the shell command that goes to the row ({1}): the client the ui was opened on switches there, and is no
+# longer the ui's (@tt_ui_client).
 ui_go_cmd() {
     # shellcheck disable=SC2016 # the shell fzf runs it in expands it
     printf 'tmux switch-client -c "$(tmux show -qv -t =%s: @tt_ui_client)" -t {1} \\; select-window -t {1} \\; ' \
         "$ui_session"
-    printf 'select-pane -t {1} \\; detach-client -s =%s' "$ui_session"
+    printf 'select-pane -t {1} \\; set -u -t =%s: @tt_ui_client' "$ui_session"
 }
 
 # ui_go <target>: ui_go_cmd's go, from tt.
@@ -47,20 +48,29 @@ ui_go() {
     local client
     client=$(tmux show -qv -t "=$ui_session:" @tt_ui_client)
     tmux switch-client ${client:+-c "$client"} -t "$1" \; select-window -t "$1" \; select-pane -t "$1" \; \
-        detach-client -s "=$ui_session"
+        set -u -t "=$ui_session:" @tt_ui_client
 }
 
-# ui_close: the fzf action that closes the popup.
-ui_close() { echo "execute-silent(tmux detach-client -s =$ui_session)"; }
+# ui_close: the fzf action that closes the ui: the client goes back to the session it came from (or the next one, if
+# that's gone), and is no longer the ui's.
+# shellcheck disable=SC2016 # the shell fzf runs it in expands it
+ui_close() {
+    printf 'execute-silent[c=$(tmux show -qv -t =%s: @tt_ui_client); tmux switch-client -c "$c" -l || ' "$ui_session"
+    printf 'tmux switch-client -c "$c" -n; tmux set -u -t =%s: @tt_ui_client]\n' "$ui_session"
+}
 
-# ui_find_rows: pick's rows, each with its code after its id; kept in $ui_find_cache too.
+# ui_find_rows: pick's rows, each with its code after its id; their width (in characters, as shown, with the code)
+# goes to $ui_find_width. LC_ALL=C: the width counts characters from UTF-8 bytes, as pick-rows.awk does.
 ui_find_rows() {
     mkdir -p "$pickers"
-    pick_rows | awk -v codes="$ui_codes" '{
+    pick_rows | LC_ALL=C awk -F'\t' -v codes="$ui_codes" -v out="$ui_find_width" '{
+        t = $2
+        gsub(/\033\[[0-9;]*m|[\200-\277]/, "", t)
+        if (length(t) > w) w = length(t)
         c = substr(codes, NR, 1)
         sub(/\t/, "\t" (c == "" ? " " : "\033[1;36m" c "\033[0m") "\t")
         print
-    }' | tee "$ui_find_cache"
+    } END { print w + 2 >out }'
 }
 
 # ui_agents_rows: tt switch's menu as rows, for the pane the ui was opened from: this pane or all of them to either
@@ -159,7 +169,7 @@ ui_footer() {
 }
 
 # ui_tab <tab|next|prev> [columns]: the fzf actions that show the tab, and makes it the one fzf shows. The rows come
-# from fzf's reload, after the header has changed, so a popup opening on the tab needn't wait for them. find's
+# from fzf's reload, after the header has changed, so the ui opening on the tab needn't wait for them. find's
 # preview takes the width its last rows left beside them, as pick's does (columns: fzf's width, $FZF_COLUMNS inside
 # fzf). The query is cleared before these actions, not by them: from a transform, fzf 0.74 brings it back on
 # hide-input.
@@ -181,8 +191,9 @@ ui_tab() {
     a+="+change-header($(ui_header "$which"))+change-footer($(ui_footer "$which"))"
     case $which in
     find)
-        [ -s "$ui_find_cache" ] || ui_find_rows >/dev/null
-        list=$(($(cut -f3- "$ui_find_cache" | sed 's/\x1b\[[0-9;]*m//g; s/ \{1000\}.*//' | wc -L) + 6))
+        [ -s "$ui_find_width" ] || ui_find_rows >/dev/null
+        read -r list <"$ui_find_width"
+        list=$((list + 4))
         a+="+rebind($ui_find_keys)+hide-input+change-multi(0)+change-nth($(pick_nth 2))"
         a+="+change-preview($self _preview {1})"
         a+="+change-preview-window[right,$((cols - list)),follow,<$((list + 60))(down,50%,follow)]+show-preview"
@@ -251,13 +262,12 @@ ui_post() { curl -s -o /dev/null --max-time 2 --unix-socket "$ui_sock" http://lo
 ui_running() { [ -S "$ui_sock" ] && curl -s -o /dev/null --max-time 1 --unix-socket "$ui_sock" http://localhost; }
 
 # ui_start [--wait]: starts the ui's session, unless it's there; --wait waits for its fzf to listen. The session has
-# no status line, and a client that lands on it outside a popup (its own session killed) moves on to the next one:
-# popups attach with the client flag active-pane, which nothing else here sets.
+# no status line, and a client that lands on it without tt ui (its own session killed) moves on to the next one.
 ui_start() {
     local i
     if ! tmux has-session -t "=$ui_session" 2>/dev/null; then
         tmux new-session -d -s "$ui_session" -x 200 -y 50 "exec $(printf %q "$src") _ui-serve" \; set status off
-        local landed="#{&&:#{==:#{session_name},$ui_session},#{?#{m:*active-pane*,#{client_flags}},0,1}}"
+        local landed="#{&&:#{==:#{session_name},$ui_session},#{!=:#{client_name},#{@tt_ui_client}}}"
         tmux set-hook -g 'client-session-changed[90]' "if -F '$landed' 'switch-client -n'"
     fi
     [ "${1:-}" = --wait ] || return 0
@@ -269,7 +279,8 @@ ui_start() {
 }
 
 # ui_serve: the ui session's program: fzf on the find tab, started again if it ever exits. Every key that would end
-# fzf closes the popup instead. A code goes nowhere when the list is shorter: pos() stops at the last row.
+# fzf closes the ui instead. ESCDELAY: esc acts after 25ms, not fzf's 100. A code goes nowhere when the list is
+# shorter: pos() stops at the last row.
 ui_serve() {
     local self go esc i binds=()
     self=$(printf %q "$0")
@@ -286,7 +297,7 @@ ui_serve() {
     done
     while :; do
         rm -f "$ui_sock"
-        fzf --listen="$ui_sock" --id-nth=1 --ansi --no-sort --no-hscroll --ellipsis= --no-input --multi \
+        ESCDELAY=25 fzf --listen="$ui_sock" --id-nth=1 --ansi --no-sort --no-hscroll --ellipsis= --no-input --multi \
             --delimiter='\t' --with-nth=2.. --tabstop=1 --info=inline-right \
             --bind="start:$(ui_tab find 200)" "${binds[@]}" \
             --bind="/:show-input+change-prompt(/ )+unbind($ui_code_keys,/)" \
@@ -310,19 +321,18 @@ ui_serve() {
 # from (the current ones by default), starting it if it isn't running. On a client in the ui already, only the tab
 # changes.
 ui_open() {
-    local which=${1:-find} client=${2:-} pane=${3:-} on_ui width sock
+    local which=${1:-find} client=${2:-} pane=${3:-} on_ui width a
     [ -n "${TMUX:-}" ] || [ -n "$client" ] || die "ui runs in tmux"
     [ -n "$client" ] || client=$(tmux display -p '#{client_name}')
     [ -n "$pane" ] || pane=$(tmux list-clients -f "#{==:#{client_name},$client}" -F '#{pane_id}')
-    ui_running || ui_start --wait
-    IFS=$us read -r on_ui width sock < <(tmux list-clients -f "#{==:#{client_name},$client}" \
-        -F "#{==:#{session_name},$ui_session}$us#{client_width}$us#{socket_path}")
+    tmux has-session -t "=$ui_session" 2>/dev/null || ui_start --wait
+    IFS=$us read -r on_ui width < <(tmux list-clients -f "#{==:#{client_name},$client}" \
+        -F "#{==:#{session_name},$ui_session}$us#{client_width}")
     [ -n "$width" ] || die "no client $client"
     [ "$on_ui" = 1 ] ||
         tmux set -t "=$ui_session:" @tt_ui_client "$client" \; set -t "=$ui_session:" @tt_ui_pane "$pane"
-    # The popup is 90% of the client's width, less its border.
-    ui_post "clear-query+$(ui_tab "$which" $((width * 9 / 10 - 2)))"
-    [ "$on_ui" = 1 ] && return 0
-    tmux display-popup -c "$client" -E -w 90% -h 80% -T " tt " \
-        "TMUX= exec tmux -S $(printf %q "$sock") attach -f active-pane -t =$ui_session"
+    a="clear-query+$(ui_tab "$which" "$width")"
+    # fzf may be starting again.
+    ui_post "$a" || { ui_start --wait && ui_post "$a"; }
+    [ "$on_ui" = 1 ] || tmux switch-client -c "$client" -t "=$ui_session:"
 }

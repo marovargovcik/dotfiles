@@ -5,10 +5,11 @@
 #   tt up                              reopens what was open (after a reboot or a killed server): every session's
 #                                      agent windows, each resuming its own conversation, and starts tt ui; tmux
 #                                      runs it on start
-#   tt ui [tab] [client] [pane]        tt's pickers as tabs of one fzf, in a popup: find, agents, archive, restore,
-#                                      order (alt-1..5, ctrl-h/ctrl-l). It keeps running in the hidden session
-#                                      tt-ui, so it opens at once. find: every row has a code (0-9, a-z) that goes
-#                                      there; / searches, enter goes to the row, ctrl-o, ctrl-x, ctrl-s as in pick
+#   tt ui [tab] [client] [pane]        tt's pickers as tabs of one fzf: find, agents, archive, restore, order
+#                                      (alt-1..5, ctrl-h/ctrl-l). It keeps running in the session tt-ui, which
+#                                      the client switches to, so it opens at once; esc switches back. find:
+#                                      every row has a code (0-9, a-z) that goes there; / searches, enter goes
+#                                      to the row, ctrl-o, ctrl-x, ctrl-s as in pick
 #   tt proj [dir]                      the repo's session: the agent in window "orch" (the main checkout) and in
 #                                      a window per worktree; creates what's missing, then switches to it
 #   tt new [-p prompt] [branch] [base] worktree + window for the repo in $PWD, starts the agent on prompt
@@ -136,7 +137,7 @@ _ui-enter) ui_enter "${@:2}" ;;
 _ui-archive) ui_archive "${@:2}" ;;
 _ui-restore) ui_restore "$2" ;;
 *)
-    sed -n '5,41s/^# \{0,1\}//p' "$0" >&2
+    sed -n '5,42s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac

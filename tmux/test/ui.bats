@@ -99,12 +99,12 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     assert_output "tt: no tab nope; tabs: find agents archive restore order"
 }
 
-@test "enter on find switches the client the ui was opened from to the row, and closes the popup" {
+@test "enter on find switches the client the ui was opened from to the row, which leaves the ui" {
     ui_session
     tab find
     logged_tmux
     run "$tt" _ui-enter "$(tag app:1 window_id)"
-    grep -qxF "switch-client -c /dev/pts/99 -t $(tag app:1 window_id) ; select-window -t $(tag app:1 window_id) ; select-pane -t $(tag app:1 window_id) ; detach-client -s =tt-ui" "$tmp/tmux.log"
+    grep -qxF "switch-client -c /dev/pts/99 -t $(tag app:1 window_id) ; select-window -t $(tag app:1 window_id) ; select-pane -t $(tag app:1 window_id) ; set -u -t =tt-ui: @tt_ui_client" "$tmp/tmux.log"
 }
 
 @test "enter on order goes to the session" {
@@ -138,7 +138,9 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     agent_in "$task"
     tab agents
     run "$tt" _ui-enter "switch --force codex $task"
-    assert_output "execute-silent(tmux detach-client -s =tt-ui)"
+    # shellcheck disable=SC2016 # the close action's own shell expands it
+    assert_output --regexp '^execute-silent\[.*tmux switch-client -c "\$c" -l \|\| tmux switch-client -c "\$c" -n; '
+
     eventually prompted codex "$TT_WORKTREES/app/task" "moved this pane from Claude Code to you"
     run "$tt" _ui-enter "switch --set-model codex gpt-x"
     assert_output --regexp '^reload-sync\(.*tt _ui-rows agents\)\+change-footer\(enter: switch '
