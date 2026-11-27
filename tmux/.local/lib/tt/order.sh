@@ -5,17 +5,20 @@
 # shellcheck source=mux.sh
 source "${BASH_SOURCE[0]%/*}/mux.sh"
 
+# sessions: the sessions running, but tt ui's.
+sessions() { tmux list-sessions -f "#{!=:#{session_name},$ui_session}" -F '#{session_name}' 2>/dev/null; }
+
 # order_all: every name in the order file, then the sessions it doesn't name yet.
 order_all() {
     {
         [ ! -f "$order" ] || cat "$order"
-        tmux list-sessions -F '#{session_name}' 2>/dev/null
+        sessions
     } | awk '!seen[$0]++'
 }
 
 # session_order: the running sessions, in order.
 session_order() {
-    awk 'NR == FNR { live[$0]; next } $0 in live' <(tmux list-sessions -F '#{session_name}' 2>/dev/null) <(order_all)
+    awk 'NR == FNR { live[$0]; next } $0 in live' <(sessions) <(order_all)
 }
 
 # in_session_order: list-panes' lines (the session name second), sessions in order, windows and panes as they were.
@@ -30,7 +33,7 @@ order_move() {
     local name=$1 step=1 all i j s
     local -A live
     [ "$2" = up ] && step=-1
-    while IFS= read -r s; do live[$s]=1; done < <(tmux list-sessions -F '#{session_name}')
+    while IFS= read -r s; do live[$s]=1; done < <(sessions)
     [ -n "${live[$name]:-}" ] || die "no session $name"
     mapfile -t all < <(order_all)
     for ((i = 0; i < ${#all[@]}; i++)); do [ "${all[i]}" = "$name" ] && break; done

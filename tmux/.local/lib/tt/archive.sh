@@ -201,7 +201,7 @@ rows() {
         } >"$tmp/$(printf %03d $i)" &
     done < <(mux_tasks | fields)
     wait
-    cat "$tmp"/* 2>/dev/null
+    cat "$tmp"/* 2>/dev/null || true
     rm -rf "$tmp"
 }
 
@@ -256,11 +256,9 @@ pick_log_line() {
         fzf --tac --no-sort --with-nth=2.. --delimiter='\t' --query="$(repo_query)" | cut -f1
 }
 
-# restore [-p prompt] [key]: the newest archived task whose branch has the key, or one picked: its worktree back at
-# the same path on the same branch, the active provider resuming on the prompt (taking over, when the task was on
-# the other one); prints the pane.
+# restore [-p prompt] [key]: the newest archived task whose branch has the key, or one picked: restore_line.
 restore() {
-    local prompt='' opt OPTIND=1 n repo branch path session rest pane
+    local prompt='' opt OPTIND=1 n
     while getopts p: opt; do
         case $opt in p) prompt=$OPTARG ;; *) exit 2 ;; esac
     done
@@ -272,7 +270,15 @@ restore() {
     else
         n=$(pick_log_line) || exit 0
     fi
+    restore_line "$n" "$prompt"
+}
+
+# restore_line <n> <prompt>: the archived task on the log's line n: its worktree back at the same path on the same
+# branch, the active provider resuming on the prompt (taking over, when the task was on the other one); prints the pane.
+restore_line() {
+    local n=$1 prompt=$2 repo branch path session rest pane
     IFS=$us read -r _ repo branch path session _ rest < <(sed -n "${n}p" "$log" | fields)
+    [ -n "$path" ] || die "no archived task on line $n"
     git -C "$repo" worktree add -q "$path" "$branch"
     pane=$(open_task "$repo" "$path" '')
     run_agent "$pane" "$(provider)" "$prompt" '' "$session$us$rest"

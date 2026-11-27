@@ -106,7 +106,7 @@ task::task:$TT_WORKTREES/app/task"
     assert_equal "$(cat "$open")" "$record"
     restart
     "$tt" up </dev/null
-    assert_equal "$(tmux list-sessions -F '#{session_name}')" keep
+    assert_equal "$(tmux list-sessions -F '#{session_name}' | grep -vx tt-ui)" keep
 }
 
 @test "a lock left by a killed up expires after two minutes" {
@@ -119,10 +119,10 @@ task::task:$TT_WORKTREES/app/task"
     assert [ ! -e "$open.lock" ]
 }
 
-@test "up with nothing recorded does nothing" {
+@test "up with nothing recorded starts tt ui's session alone" {
     rm -f "$open"
     restart
     run "$tt" up </dev/null
     assert_success
-    assert_equal "$(tmux list-sessions -F '#{session_name}')" keep
+    assert_equal "$(tmux list-sessions -F '#{session_name}' | tr '\n' ' ')" "keep tt-ui "
 }

@@ -3,7 +3,12 @@
 # own git worktree with an agent running in it: Claude Code, or Codex.
 #
 #   tt up                              reopens what was open (after a reboot or a killed server): every session's
-#                                      agent windows, each resuming its own conversation; tmux runs it on start
+#                                      agent windows, each resuming its own conversation, and starts tt ui; tmux
+#                                      runs it on start
+#   tt ui [tab] [client] [pane]        tt's pickers as tabs of one fzf, in a popup: find, agents, archive, restore,
+#                                      order (alt-1..5, ctrl-h/ctrl-l). It keeps running in the hidden session
+#                                      tt-ui, so it opens at once. find: every row has a code (0-9, a-z) that goes
+#                                      there; / searches, enter goes to the row, ctrl-o, ctrl-x, ctrl-s as in pick
 #   tt proj [dir]                      the repo's session: the agent in window "orch" (the main checkout) and in
 #                                      a window per worktree; creates what's missing, then switches to it
 #   tt new [-p prompt] [branch] [base] worktree + window for the repo in $PWD, starts the agent on prompt
@@ -80,6 +85,8 @@ source "$lib/orch.sh"
 source "$lib/state.sh"
 # shellcheck source=../lib/tt/switch.sh
 source "$lib/switch.sh"
+# shellcheck source=../lib/tt/ui.sh
+source "$lib/ui.sh"
 
 # Every fzf list here reads top-down from the prompt, like the tree; options
 # already in FZF_DEFAULT_OPTS come later and win.
@@ -120,8 +127,15 @@ switch)
     esac
     ;;
 state) state "${2:-}" "${3:-}" ;;
+ui) ui_open "${@:2}" ;;
+_ui-serve) ui_serve ;;
+_ui-rows) ui_rows "${@:2}" ;;
+_ui-tab) ui_tab "${@:2}" ;;
+_ui-enter) ui_enter "${@:2}" ;;
+_ui-archive) ui_archive "${@:2}" ;;
+_ui-restore) ui_restore "$2" ;;
 *)
-    sed -n '5,36s/^# \{0,1\}//p' "$0" >&2
+    sed -n '5,41s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac

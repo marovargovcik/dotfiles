@@ -18,6 +18,8 @@ worktrees=${TT_WORKTREES:-$HOME/.worktrees}
 # Open pickers listen here, a socket each named <kind>.<pid>.sock, to reload
 # when an agent's state changes.
 pickers=${TMPDIR:-/tmp}/tt-$UID
+# The hidden session tt ui's fzf runs in, left out of what tt lists.
+ui_session=tt-ui
 
 tab=$'\t'
 # Records are tab-separated, but read splits them on \037: tab is whitespace to

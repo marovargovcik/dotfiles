@@ -21,7 +21,9 @@ pick_rows() {
         '#{window_id}' '#{window_index}' '#{window_name}' '#{window_panes}' "$role" \
         '#{pane_id}' '#{pane_index}' '#{pane_active}' "#{=8:$doing}" "$title" '#{b:pane_current_path}' \
         "$live_state" '#{@agent_seen}')
-    tmux list-panes -a -F "$format" | in_session_order | LC_ALL=C awk -F'\t' -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
+    # tt ui's session is left out.
+    tmux list-panes -a -f "#{!=:#{session_name},$ui_session}" -F "$format" | in_session_order |
+        LC_ALL=C awk -F'\t' -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
 }
 
 # pick_nth <first>: --nth for pick's rows, each field from the first matched apart, so a query can't match across
