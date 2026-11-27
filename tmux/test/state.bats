@@ -73,11 +73,12 @@ hook() { TMUX_PANE=$pane "$tt" state "$1" ${3:+"$3"} <<<"$2"; }
     assert_equal "$(tag "$pane" @agent_session)" s2
 }
 
-@test "clear removes the tags" {
+@test "clear removes the session's tags, and leaves the pane to the agent" {
     hook start '{"session_id": "s1", "source": "startup"}'
     hook working '{"session_id": "s1"}'
     hook clear '{"session_id": "s1"}'
-    assert_equal "$(tag "$pane" @agent)$(tag "$pane" @agent_session)$(tag "$pane" @agent_state)" ""
+    assert_equal "$(tag "$pane" @agent_session)$(tag "$pane" @agent_state)" ""
+    assert_equal "$(tag "$pane" @agent)" claude
 }
 
 @test "another agent's hooks name it" {

@@ -22,14 +22,15 @@ start_state() {
 }
 
 # change_state <agent> <state> <session> <pane's session> <pane's state> <visible>: moves the pane's agent to a state,
-# or clears its tags. Events from any other session in this pane are someone else's.
+# or clears its session's tags. Events from any other session in this pane are someone else's. The agent's own tag
+# stays: Codex ends the old session after /new, and starts the new one only at its first prompt. It counts only while
+# the agent runs in the pane.
 change_state() {
     local agent=$1 new=$2 sid=$3 cur=$4 cur_state=$5 visible=$6 p=(-p -t "$TMUX_PANE") seen
     [ -z "$cur" ] || [ -z "$sid" ] || [ "$cur" = "$sid" ] || return 0
     case $new in
     clear)
-        tmux set -u "${p[@]}" @agent \; set -u "${p[@]}" @agent_session \; set -u "${p[@]}" @agent_state \; \
-            set -u "${p[@]}" @agent_seen
+        tmux set -u "${p[@]}" @agent_session \; set -u "${p[@]}" @agent_state \; set -u "${p[@]}" @agent_seen
         ;;
     working | done | blocked)
         [ "$new" = "$cur_state" ] && return 0
