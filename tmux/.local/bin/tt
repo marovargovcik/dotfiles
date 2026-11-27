@@ -16,8 +16,9 @@
 #                                      closed (worktree with no window), session, shell
 #   tt send <pane> <hand-off>          prompts the pane's agent, or starts one there; refuses a blocked pane
 #   tt read <pane> [lines]             what the pane shows, plus its scrollback
-#   tt pick                            fuzzy-finds a session, window or pane: enter goes there, ctrl-x kills
-#                                      that row, ctrl-s the row's whole session; previews the row's pane
+#   tt pick                            fuzzy-finds a session, window or pane: enter goes there, ctrl-o opens
+#                                      the pull request of the row's branch, ctrl-x kills that row, ctrl-s
+#                                      the row's whole session; previews the row's pane
 #   tt count                           blocked agents and finished ones not looked at yet, as a status-line counter
 #   tt orch [session [window]]         goes to the session's next orchestrator window after window
 #   tt orch new [dir [client]]         another orchestrator window in the repo's main checkout, the agent in it
@@ -98,6 +99,7 @@ pick) pick ;;
 _pick-rows) pick_rows ;;
 _preview) preview "$2" ;;
 _kill) kill_target "$2" "$3" ;;
+_pr) open_pr "$2" ;;
 _notify) notify ;;
 orch)
     case ${2:-} in
@@ -116,7 +118,7 @@ switch)
     ;;
 state) state "${2:-}" "${3:-}" ;;
 *)
-    sed -n '5,33s/^# \{0,1\}//p' "$0" >&2
+    sed -n '5,34s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac
