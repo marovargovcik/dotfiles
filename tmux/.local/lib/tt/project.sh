@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # Projects and tasks: a session per repo, a worktree and window per task. tt proj and tt new.
 
+[ -z "${tt_lib_project:-}" ] || return 0
+tt_lib_project=1
+
 # shellcheck source=mux.sh
 source "${BASH_SOURCE[0]%/*}/mux.sh"
 # shellcheck source=agent.sh

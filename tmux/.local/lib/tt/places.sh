@@ -3,6 +3,9 @@
 # status, path. A digit before the kind ranks it, most specific first: this, task, archived and closed, session,
 # shell.
 
+[ -z "${tt_lib_places:-}" ] || return 0
+tt_lib_places=1
+
 # shellcheck source=project.sh
 source "${BASH_SOURCE[0]%/*}/project.sh"
 

@@ -64,7 +64,8 @@
 # tools alike: no sed -i, no stat, no GNU-only flags.
 set -euo pipefail
 
-# The parts live in ../lib/tt, next to this file where stow links it from.
+# The parts live in ../lib/tt, next to this file where stow links it from. Each sources the parts it needs, and
+# returns at once if it's been sourced already: without that, they'd be read some 150 times on every start.
 src=$(realpath "${BASH_SOURCE[0]}")
 lib=${src%/*}/../lib/tt
 # shellcheck source=../lib/tt/up.sh

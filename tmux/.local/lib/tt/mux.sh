@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # The tmux backend: everything that talks to tmux about projects and tasks. Another multiplexer would replace these.
 
+[ -z "${tt_lib_mux:-}" ] || return 0
+tt_lib_mux=1
+
 # shellcheck source=common.sh
 source "${BASH_SOURCE[0]%/*}/common.sh"
 

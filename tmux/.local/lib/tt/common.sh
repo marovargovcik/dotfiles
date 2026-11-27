@@ -2,6 +2,9 @@
 # What every part of tt shares: its files, the record format, and tmux format snippets.
 # shellcheck disable=SC2034 # used by the files that source this one
 
+[ -z "${tt_lib_common:-}" ] || return 0
+tt_lib_common=1
+
 log=${XDG_STATE_HOME:-$HOME/.local/state}/tt/archive.tsv
 trash_root=${XDG_CACHE_HOME:-$HOME/.cache}/tt/trash
 # The order tt pick lists sessions in, a name per line (tt order).

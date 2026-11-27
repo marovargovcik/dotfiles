@@ -2,6 +2,9 @@
 # A pane's conversations, one per agent, and the start of an agent on them: its own conversation back, and when the
 # pane was on the other agent, a prompt that tells it where that one left off.
 
+[ -z "${tt_lib_takeover:-}" ] || return 0
+tt_lib_takeover=1
+
 # shellcheck source=mux.sh
 source "${BASH_SOURCE[0]%/*}/mux.sh"
 # shellcheck source=agent.sh

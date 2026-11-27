@@ -7,6 +7,9 @@
 # find starts without a query: every row has a code (0-9, then a-z, top down), and typing one goes to that row; / starts
 # a search, and esc ends it. A go switches the client the popup is on (switch-client -c) and closes the popup.
 
+[ -z "${tt_lib_ui:-}" ] || return 0
+tt_lib_ui=1
+
 # shellcheck source=pick.sh
 source "${BASH_SOURCE[0]%/*}/pick.sh"
 # shellcheck source=archive.sh

@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # tt send and tt read: hand work to another pane, and see what it shows.
 
+[ -z "${tt_lib_send:-}" ] || return 0
+tt_lib_send=1
+
 # shellcheck source=mux.sh
 source "${BASH_SOURCE[0]%/*}/mux.sh"
 # shellcheck source=agent.sh

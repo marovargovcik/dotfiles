@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # tt up: reopens every agent pane recorded in $open, each resuming its own conversation. save keeps that record.
 
+[ -z "${tt_lib_up:-}" ] || return 0
+tt_lib_up=1
+
 # shellcheck source=takeover.sh
 source "${BASH_SOURCE[0]%/*}/takeover.sh"
 # shellcheck source=ui.sh

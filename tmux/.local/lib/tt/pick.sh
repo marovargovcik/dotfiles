@@ -2,6 +2,9 @@
 # tt pick: fuzzy-finds a session, window or pane, as a tree. Also the pickers' shared parts: the preview of a row's
 # pane, and the reload an agent's state change triggers.
 
+[ -z "${tt_lib_pick:-}" ] || return 0
+tt_lib_pick=1
+
 # shellcheck source=order.sh
 source "${BASH_SOURCE[0]%/*}/order.sh"
 

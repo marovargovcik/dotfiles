@@ -2,6 +2,9 @@
 # tt archive, archived and restore: a task's worktree goes (its branch stays) and comes back at the same path, so
 # `claude --resume` finds the conversation. $log holds a line per archived task.
 
+[ -z "${tt_lib_archive:-}" ] || return 0
+tt_lib_archive=1
+
 # shellcheck source=project.sh
 source "${BASH_SOURCE[0]%/*}/project.sh"
 # shellcheck source=takeover.sh

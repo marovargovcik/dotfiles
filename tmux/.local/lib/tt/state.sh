@@ -2,6 +2,9 @@
 # tt state, run by the agent's hooks, tags $TMUX_PANE with the agent's state; tt count sums the states up for the
 # status line.
 
+[ -z "${tt_lib_state:-}" ] || return 0
+tt_lib_state=1
+
 # shellcheck source=up.sh
 source "${BASH_SOURCE[0]%/*}/up.sh"
 # shellcheck source=pick.sh

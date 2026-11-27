@@ -2,6 +2,9 @@
 # tt order: the order sessions are listed in, which tmux doesn't keep. It lives in a file, a session name per line,
 # so it outlasts the server; sessions not in it come after, in tmux's order.
 
+[ -z "${tt_lib_order:-}" ] || return 0
+tt_lib_order=1
+
 # shellcheck source=mux.sh
 source "${BASH_SOURCE[0]%/*}/mux.sh"
 

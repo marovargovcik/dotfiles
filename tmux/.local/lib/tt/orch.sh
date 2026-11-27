@@ -1,6 +1,9 @@
 # shellcheck shell=bash
 # tt orch: a project session's orchestrator windows, in the main checkout.
 
+[ -z "${tt_lib_orch:-}" ] || return 0
+tt_lib_orch=1
+
 # shellcheck source=project.sh
 source "${BASH_SOURCE[0]%/*}/project.sh"
 

@@ -2,6 +2,9 @@
 # tt switch: moves agent panes between Claude Code and Codex, for when one's usage limit runs out. The incoming
 # agent resumes its own conversation in the pane, if it had one, and reads the other's for where things were left.
 
+[ -z "${tt_lib_switch:-}" ] || return 0
+tt_lib_switch=1
+
 # shellcheck source=takeover.sh
 source "${BASH_SOURCE[0]%/*}/takeover.sh"
 # shellcheck source=send.sh
