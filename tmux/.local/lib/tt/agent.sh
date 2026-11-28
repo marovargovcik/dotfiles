@@ -54,6 +54,20 @@ codex_models() {
         | [.slug, .display_name, (.description // "")] | @tsv' "$codex_models_file"
 }
 
+# Claude Code's models: the aliases claude --model takes for the latest of each. It keeps no list of them.
+claude_models=(fable opus sonnet haiku)
+
+# models <agent>: the models tt can start the agent on, a line each: slug, then a description, tab-separated. Claude's
+# start with default, Claude Code's own pick.
+models() {
+    if [ "$1" = claude ]; then
+        printf 'default\tClaude Code picks\n'
+        printf '%s\t\n' "${claude_models[@]}"
+    else
+        codex_models | cut -f1,3
+    fi
+}
+
 # on <agent>: the agent with the model it starts on, as "codex (gpt-6.2-sol)".
 on() {
     local m

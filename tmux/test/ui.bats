@@ -72,8 +72,8 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     run "$tt" _ui-tab order 120
     assert_success
     assert_output --partial 'unbind(0,1,2,'
-    assert_output --partial ',ctrl-a,J,K)+'
-    assert_output --partial '+rebind(J,K)+hide-input'
+    assert_output --partial ',ctrl-a)+'
+    assert_output --partial '+rebind(j,k,l)+hide-input'
     assert_output --regexp '\+reload-sync\(.*tt _ui-rows order\)\+first$'
     assert_output --regexp $'\033\\[7m 5 order \033\\[0m'
     assert_equal "$(cat "$ui/ui.tab")" order
@@ -122,15 +122,34 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     assert_output ""
 }
 
-@test "agents: this pane or all of them to either agent, what changes nothing dimmed; each row's id is its command" {
+@test "agents: in sections, what's in use marked, what changes nothing dimmed; each row's id is its command" {
     ui_session
     agent_in "$task"
     run "$tt" _ui-rows agents
     assert_success
-    assert_line --index 0 $'-\t\033[2mthis pane → claude\033[0m'
-    assert_line --index 1 "switch --force codex $task"$'\tthis pane → codex (gpt-6.2-sol)'
-    assert_line --index 2 $'-\t\033[2mall panes → claude\033[0m'
-    assert_line --index 3 $'switch --force codex\tall panes → codex (gpt-6.2-sol) (1)'
+    assert_line --index 1 $'-\t  \033[1;32m● claude\033[0m'
+    assert_line --index 2 "switch --force codex $task"$'\t  ○ codex (gpt-6.2-sol)'
+    assert_line --index 5 $'-\t  \033[1;32m● claude\033[0m'
+    run plain <<<"$output"
+    assert_line --index 0 $'-\tthis pane  app:task, on claude'
+    assert_line --index 4 $'-\tall panes  and new ones, which start claude'
+    assert_line --index 6 $'switch --force codex\t  ○ codex (gpt-6.2-sol)  1 pane to switch'
+}
+
+@test "agents: Claude's models, default in use until one is set; Codex's from its cache" {
+    ui_session
+    mkdir -p "$HOME/.codex"
+    echo '{"models": [{"slug": "gpt-6.2-sol", "description": "Fast", "visibility": "list"},
+        {"slug": "gpt-6.2-astra", "description": "Most capable", "visibility": "list"}]}' >"$HOME/.codex/models_cache.json"
+    "$tt" switch --set-model claude opus
+    run "$tt" _ui-rows agents
+    run plain <<<"$output"
+    assert_line $'-\tclaude model  what tt starts claude on'
+    assert_line $'switch --set-model claude default\t  ○ default  Claude Code picks'
+    assert_line $'-\t  ● opus   '
+    assert_line $'switch --set-model claude fable\t  ○ fable  '
+    assert_line $'-\t  ● gpt-6.2-sol    Fast'
+    assert_line $'switch --set-model codex gpt-6.2-astra\t  ○ gpt-6.2-astra  Most capable'
 }
 
 @test "enter on agents: a switch runs in the background and closes the ui; a model is set, and the rows reload" {
@@ -143,7 +162,7 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
 
     eventually prompted codex "$TT_WORKTREES/app/task" "moved this pane from Claude Code to you"
     run "$tt" _ui-enter "switch --set-model codex gpt-x"
-    assert_output --regexp '^reload-sync\(.*tt _ui-rows agents\)\+change-footer\(enter: switch '
+    assert_output --regexp '^reload-sync\(.*tt _ui-rows agents\)\+change-footer\(enter: switch, '
     assert_equal "$(cat "$XDG_STATE_HOME/tt/model/codex")" gpt-x
 }
 
@@ -156,17 +175,24 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     assert [ ! -e "$TT_WORKTREES/app/task" ]
 }
 
-@test "restore: the archived tasks newest first; enter brings one back and goes to it" {
+@test "restore: the archived tasks newest first, the repo's of the pane the ui came from first; enter brings one back" {
     "$tt" new other </dev/null
     "$tt" archive "$(window_of "$TT_WORKTREES/app/task")" "$(window_of "$TT_WORKTREES/app/other")" 2>/dev/null
     run "$tt" _ui-rows restore
     assert_equal "$(cut -f1 <<<"$output" | tr '\n' ' ')" "2 1 "
     assert_line --index 0 --partial ' app            other '
+    # A row of another repo's, newer, comes after app's for a ui opened from app.
+    printf '2026-01-01\t/elsewhere/lib\tfix\t/elsewhere/wt\t\tfix\n' >>"$XDG_STATE_HOME/tt/archive.tsv"
     ui_session
+    tmux set -t =tt-ui: @tt_ui_pane "$(pane_of "$TT_WORKTREES/app")"
+    run "$tt" _ui-rows restore
+    assert_equal "$(cut -f1 <<<"$output" | tr '\n' ' ')" "2 1 3 "
+    run "$tt" _ui-tab restore
+    refute_output --partial change-query
     logged_tmux
     run "$tt" _ui-restore 1
     assert [ -d "$TT_WORKTREES/app/task" ]
-    assert_equal "$(cut -f3 "$XDG_STATE_HOME/tt/archive.tsv")" other
+    assert_equal "$(cut -f3 "$XDG_STATE_HOME/tt/archive.tsv" | tr '\n' ' ')" "other fix "
     grep -qF "switch-client -c /dev/pts/99 -t $(pane_of "$TT_WORKTREES/app/task") ;" "$tmp/tmux.log"
 }
 
@@ -212,12 +238,52 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     eventually grep -qF "switch-client -c /dev/pts/99 -t $(tag app:1 window_id) ;" "$tmp/tmux.log"
 }
 
-@test "alt-5 shows the order tab, and J moves the session under the cursor down" {
+@test "order: l grabs the session, j and k move it, l drops it; on find, j stays a code" {
+    tab order
+    run "$tt" _ui-key j app
+    assert_output down
+    run "$tt" _ui-key l app
+    assert_output --regexp '^reload-sync\(.*tt _ui-rows order\)\+change-footer\(.*moving app'
+    run "$tt" _ui-rows order
+    assert_line --index 0 --partial $'app\t\033[1;33m▶ app '
+    run "$tt" _ui-key j
+    assert_output --regexp '\+pos\(2\)$'
+    order_is "keep app "
+    run "$tt" _ui-key k
+    assert_output --regexp '\+pos\(1\)$'
+    order_is "app keep "
+    "$tt" _ui-key l >/dev/null
+    run "$tt" _ui-key k app
+    assert_output up
+    tab find
+    run "$tt" _ui-key j
+    # shellcheck disable=SC2016 # fzf's variable, in its action
+    assert_output --regexp '^pos\(20\)\+execute-silent\[test "\$FZF_POS" = 20 && tmux switch-client '
+}
+
+@test "order's rows: name, window count and agents' states, in columns" {
+    agent_in "$task"
+    tmux set -p -t "$task" @agent_state working
+    run "$tt" _ui-rows order
+    run plain <<<"$output"
+    assert_line --index 0 $'app\t  app    2 windows  … 1  '
+    assert_line --index 1 $'keep\t  keep   1 window   '
+}
+
+@test "alt-5 shows the order tab; l grabs the session under the cursor, j moves it down, esc drops it" {
     rm "$tmp/bin/fzf"
     "$tt" up
     eventually listed
     tmux send-keys -t tt-ui M-5
     eventually says '.current.text | split("\t")[0]' app
-    tmux send-keys -t tt-ui J
+    tmux send-keys -t tt-ui l
+    eventually test -s "$ui/ui.grab"
+    tmux send-keys -t tt-ui j
     eventually order_is "keep app "
+    eventually says '.current.text | split("\t")[0]' app
+    tmux send-keys -t tt-ui Escape
+    eventually test ! -e "$ui/ui.grab"
+    tmux send-keys -t tt-ui j
+    sleep 0.3
+    order_is "keep app "
 }

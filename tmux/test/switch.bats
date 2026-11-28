@@ -201,3 +201,16 @@ exec '"$real"' "$@"'
 gpt-6.2-astra  Most capable"
     grep -qxF "run-shell -b \"$tt switch --set-model codex gpt-6.2-astra; $tt switch --menu $task client\"" "$tmp/menu"
 }
+
+@test "the menu picks Claude's model from its aliases, default first" {
+    real=$(command -v tmux)
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub tmux '[ "$1" = display-menu ] && { printf "%s\n" "$@" >"'"$tmp"'/menu"; exit; }
+exec '"$real"' "$@"'
+    "$tt" switch --menu "$task" client
+    grep -qxF "claude model: default" "$tmp/menu"
+    "$tt" switch --models "$task" client claude
+    grep -qxF -- "-default  Claude Code picks" "$tmp/menu"
+    grep -qxF opus "$tmp/menu"
+    grep -qxF "run-shell -b \"$tt switch --set-model claude opus; $tt switch --menu $task client\"" "$tmp/menu"
+}

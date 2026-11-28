@@ -133,7 +133,7 @@ pick_model() {
 }
 
 # menu <pane> <client>: tt switch as a tmux menu, for a key binding: the pane, or all of them, to either agent; keys
-# c and x (codex), C and X for all, m for Codex's model. What would change nothing shows greyed out (tmux greys an item
+# c and x (codex), C and X for all, m for Codex's model and M for Claude's. What would change nothing shows greyed out (tmux greys an item
 # whose name starts with -): the pane's own agent, and all to the agent every pane and new ones are on already. Each
 # item and the title say the model, so a switch of many panes doesn't land on a costly one unseen.
 menu() {
@@ -161,26 +161,29 @@ menu() {
         fi
         items+=("$name" "$key" "run-shell -b \"$self switch --force $to >/dev/null\"")
     done
-    items+=('' "codex model: $(model codex)" m "run-shell -b \"$self switch --models $pane $client\"")
+    m=$(model claude)
+    items+=('' "codex model: $(model codex)" m "run-shell -b \"$self switch --models $pane $client codex\"")
+    items+=("claude model: ${m:-default}" M "run-shell -b \"$self switch --models $pane $client claude\"")
     to=$(provider)
     m=$(model "$to")
     tmux display-menu -c "$client" -t "$pane" -T " agents: new ones start $to${m:+ · $m} " -- "${items[@]}"
 }
 
-# models_menu <pane> <client>: Codex's models as a tmux menu, from its cache, keys 1 to 9, the one tt starts it on
-# greyed out; picking one makes it that, then shows the agents menu again.
+# models_menu <pane> <client> [agent]: the agent's models (Codex's by default, from its cache) as a tmux menu, keys 1
+# to 9, the one tt starts it on greyed out; picking one makes it that, then shows the agents menu again.
 models_menu() {
-    local pane=$1 client=$2 self cur slug name desc key n=0 items=()
+    local pane=$1 client=$2 agent=${3:-codex} self cur slug name desc key n=0 items=()
     self=$(printf %q "$0")
-    cur=$(model codex)
-    while IFS=$us read -r slug name desc; do
-        name="$slug  ${desc:0:50}"
+    cur=$(model "$agent")
+    [ -n "$cur" ] || cur=default
+    while IFS=$us read -r slug desc; do
+        name="$slug${desc:+  ${desc:0:50}}"
         [ "$slug" != "$cur" ] || name=-$name
         key='' n=$((n + 1))
         [ "$n" -gt 9 ] || key=$n
         items+=("$name" "$key"
-            "run-shell -b \"$self switch --set-model codex $slug; $self switch --menu $pane $client\"")
-    done < <(codex_models | fields)
+            "run-shell -b \"$self switch --set-model $agent $slug; $self switch --menu $pane $client\"")
+    done < <(models "$agent" | fields)
     [ ${#items[@]} -gt 0 ] || items=("-no models: Codex's cache is missing" '' '')
-    tmux display-menu -c "$client" -t "$pane" -T " codex model " -- "${items[@]}"
+    tmux display-menu -c "$client" -t "$pane" -T " $agent model " -- "${items[@]}"
 }

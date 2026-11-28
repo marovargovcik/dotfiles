@@ -9,7 +9,8 @@
 #                                      (alt-1..5, ctrl-h/ctrl-l). It keeps running in the session tt-ui, which
 #                                      the client switches to, so it opens at once; esc switches back. find:
 #                                      every row has a code (0-9, a-z) that goes there; / searches, enter goes
-#                                      to the row, ctrl-o, ctrl-x, ctrl-s as in pick
+#                                      to the row, ctrl-o, ctrl-x, ctrl-s as in pick. order: l grabs a session,
+#                                      j/k move it, l or esc drop it
 #   tt proj [dir]                      the repo's session: the agent in window "orch" (the main checkout) and in
 #                                      a window per worktree; creates what's missing, then switches to it
 #   tt new [-p prompt] [branch] [base] worktree + window for the repo in $PWD, starts the agent on prompt
@@ -36,7 +37,8 @@
 #                                      one stays without --force. --model: what tt starts that agent on from now on
 #                                      (codex: gpt-6.2-sol unless set; default resets). With no agent: the one new
 #                                      panes start, and its model
-#   tt switch --menu <pane> <client>   the same as a tmux menu, for a key binding; m there picks Codex's model
+#   tt switch --menu <pane> <client>   the same as a tmux menu, for a key binding; m and M there pick Codex's and
+#                                      Claude's model
 #   tt state <start|working|done|blocked|clear> [claude|codex]
 #                                      agent hook: tags $TMUX_PANE with the agent's state (hook JSON on stdin),
 #                                      and records it in $XDG_RUNTIME_DIR/agents/<pid>, in tmux or not
@@ -123,7 +125,7 @@ count) count ;;
 switch)
     case ${2:-} in
     --menu) menu "${3:-}" "${4:-}" ;;
-    --models) models_menu "${3:-}" "${4:-}" ;;
+    --models) models_menu "${3:-}" "${4:-}" "${5:-}" ;;
     --set-model) pick_model "${3:-}" "${4:-}" ;;
     *) switch_cmd "${@:2}" ;;
     esac
@@ -136,6 +138,7 @@ _ui-tab) ui_tab "${@:2}" ;;
 _ui-enter) ui_enter "${@:2}" ;;
 _ui-archive) ui_archive "${@:2}" ;;
 _ui-restore) ui_restore "$2" ;;
+_ui-key) ui_key "${@:2}" ;;
 *)
     sed -n '5,42s/^# \{0,1\}//p' "$0" >&2
     exit 2
