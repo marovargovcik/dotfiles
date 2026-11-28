@@ -68,19 +68,51 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     assert_equal "$("$tt" order | tr '\n' ' ')" "app keep "
 }
 
-@test "a tab's actions: its header, its own keys bound and every other tab's not, then its rows" {
+@test "a tab's actions: its header, its own keys bound and every other tab's not, and only loading listed" {
     run "$tt" _ui-tab order 120
     assert_success
     assert_output --partial 'unbind(0,1,2,'
     assert_output --partial ',ctrl-a)+'
     assert_output --partial '+rebind(j,k,l)+hide-input'
-    assert_output --regexp '\+reload-sync\(.*tt _ui-rows order\)\+first$'
+    assert_output --regexp '\+reload-sync\(printf .* - loading…\)$'
     assert_output --regexp $'\033\\[7m 5 order \033\\[0m'
     assert_equal "$(cat "$ui/ui.tab")" order
     run "$tt" _ui-tab find 120
     assert_output --partial '+rebind(0,1,2,'
     assert_output --partial ',z,/,ctrl-x,ctrl-s,ctrl-o)+hide-input'
     assert_output --partial '+change-nth(2,3,4,'
+}
+
+@test "once loading has loaded, the tab's rows; after agents', past the first head, and after archive's, statuses" {
+    run "$tt" _ui-tab order
+    run "$tt" _ui-loaded
+    assert_output --regexp '^reload-sync\(.*tt _ui-rows order\)$'
+    run "$tt" _ui-loaded
+    assert_output ""
+    "$tt" _ui-tab agents >/dev/null
+    "$tt" _ui-loaded >/dev/null
+    FZF_POS=1 run "$tt" _ui-loaded
+    assert_output down
+    run "$tt" _ui-loaded
+    assert_output ""
+    "$tt" _ui-tab agents >/dev/null
+    "$tt" _ui-loaded >/dev/null
+    FZF_POS=3 run "$tt" _ui-loaded
+    assert_output ""
+    "$tt" _ui-tab archive >/dev/null
+    "$tt" _ui-loaded >/dev/null
+    run "$tt" _ui-loaded
+    assert_output --regexp '^reload\(.*tt _ui-rows archive --status\)$'
+}
+
+@test "the rows tt _notify reloads: the tab's while the ui is open, none once it's closed" {
+    ui_session
+    tab order
+    run "$tt" _ui-rows
+    assert_line --index 0 --partial app
+    tmux set -u -t =tt-ui: @tt_ui_client
+    run "$tt" _ui-rows
+    assert_output ""
 }
 
 @test "the next and previous tab, wrapping around" {
@@ -204,9 +236,30 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     assert_equal "$(tmux show -v -t =tt-ui: status)" off
     eventually listed
     eventually shows tt-ui ' 1 find '
+    tmux set -t =tt-ui: @tt_ui_client /dev/pts/99
     tmux new-window -d -t keep:
     "$tt" _notify
     eventually listed
+}
+
+@test "a tab shows at once, listing only loading, then its rows; closing empties the list" {
+    rm "$tmp/bin/fzf"
+    "$tt" up
+    eventually listed
+    tmux set -t =tt-ui: @tt_ui_client /dev/pts/99
+    # agents' rows wait while $tmp/hold is there.
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub tmux 'case "$*" in *@tt_ui_pane*) while [ -e "'"$tmp"'/hold" ]; do sleep 0.05; done ;; esac
+        exec '"$(command -v tmux)"' "$@"'
+    touch "$tmp/hold"
+    tmux send-keys -t tt-ui M-2
+    eventually shows tt-ui 'enter: switch, or set the model'
+    eventually says .totalCount 1
+    says '.current.text' $'-\tloading…'
+    rm "$tmp/hold"
+    eventually says .position 1
+    tmux send-keys -t tt-ui Escape
+    eventually says .totalCount 0
 }
 
 @test "find: / searches, a session's row staying above what it finds; esc ends the search" {
@@ -258,7 +311,7 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     tab find
     run "$tt" _ui-key j
     # shellcheck disable=SC2016 # fzf's variable, in its action
-    assert_output --regexp '^pos\(20\)\+execute-silent\[test "\$FZF_POS" = 20 && tmux switch-client '
+    assert_output --regexp '^pos\(20\)\+transform\[test "\$FZF_POS" = 20 && test \{1\} != - \|\| exit 0; tmux switch-client '
 }
 
 @test "order's rows: name, window count and agents' states, in columns" {
@@ -274,6 +327,8 @@ order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
     rm "$tmp/bin/fzf"
     "$tt" up
     eventually listed
+    # Open, as tt ui leaves it: tt _notify's reloads list nothing for a closed ui.
+    tmux set -t =tt-ui: @tt_ui_client /dev/pts/99
     tmux send-keys -t tt-ui M-5
     eventually says '.current.text | split("\t")[0]' app
     tmux send-keys -t tt-ui l

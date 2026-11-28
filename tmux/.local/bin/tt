@@ -135,6 +135,7 @@ ui) ui_open "${@:2}" ;;
 _ui-serve) ui_serve ;;
 _ui-rows) ui_rows "${@:2}" ;;
 _ui-tab) ui_tab "${@:2}" ;;
+_ui-loaded) ui_loaded ;;
 _ui-enter) ui_enter "${@:2}" ;;
 _ui-archive) ui_archive "${@:2}" ;;
 _ui-restore) ui_restore "$2" ;;

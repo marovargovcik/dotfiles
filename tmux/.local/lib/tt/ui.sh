@@ -4,7 +4,8 @@
 # to show, on its --listen socket, then switches the client to the session; closing switches it back. Not a popup:
 # one would hold a second tmux client attached to the session, and tmux waits 500ms after each esc there, for
 # answers the popup never gives to its queries. A tab change is fzf actions (new rows, header and key bindings), not
-# a new picker. Rows stay current through tt _notify.
+# a new picker. Rows stay current through tt _notify while the ui is open; closed, it lists nothing, so it opens on
+# nothing stale.
 #
 # find starts without a query: every row has a code (0-9, then a-z, top down), and typing one goes to that row; / starts
 # a search, and esc ends it. A go switches the client the ui was opened on (switch-client -c) to the row.
@@ -26,6 +27,8 @@ ui_tabs=(find agents archive restore order)
 # fzf listens here, and reads its tab from ui_tab_file: what tt _notify's reload and enter act on.
 ui_sock=$pickers/ui.sock
 ui_tab_file=$pickers/ui.tab
+# The tab whose rows are on their way, while it shows loading (then "<tab> listed", until the cursor is placed).
+ui_load_file=$pickers/ui.load
 # How wide find's rows were when last listed, for its preview to take the rest.
 ui_find_width=$pickers/ui.find-width
 # The session order's l grabbed, to move.
@@ -49,6 +52,9 @@ ui_go_cmd() {
     printf 'select-pane -t {1} \\; set -u -t =%s: @tt_ui_client' "$ui_session"
 }
 
+# ui_empty: the fzf action that lists nothing once the ui is closed, else the tab's rows again.
+ui_empty() { printf 'reload-sync(%s _ui-rows)' "$(printf %q "$0")"; }
+
 # ui_go <target>: ui_go_cmd's go, from tt.
 ui_go() {
     local client
@@ -57,12 +63,12 @@ ui_go() {
         set -u -t "=$ui_session:" @tt_ui_client
 }
 
-# ui_close: the fzf action that closes the ui: the client goes back to the session it came from (or the next one, if
-# that's gone), and is no longer the ui's.
+# ui_close: the fzf actions that close the ui: the client goes back to the session it came from (or the next one, if
+# that's gone), and is no longer the ui's; the list empties.
 # shellcheck disable=SC2016 # the shell fzf runs it in expands it
 ui_close() {
     printf 'execute-silent[c=$(tmux show -qv -t =%s: @tt_ui_client); tmux switch-client -c "$c" -l || ' "$ui_session"
-    printf 'tmux switch-client -c "$c" -n; tmux set -u -t =%s: @tt_ui_client]\n' "$ui_session"
+    printf 'tmux switch-client -c "$c" -n; tmux set -u -t =%s: @tt_ui_client]+%s\n' "$ui_session" "$(ui_empty)"
 }
 
 # ui_find_rows: pick's rows, each with its code after its id; their width (in characters, as shown, with the code)
@@ -188,10 +194,13 @@ ui_order_rows() {
 }
 
 # ui_rows [tab] [--status]: the tab's rows, the tab fzf shows by default (as tt _notify reloads it): archive's with
-# their statuses then, which take a second.
+# their statuses then, which take a second, and none while the ui is closed (no @tt_ui_client).
 ui_rows() {
     local which=${1:-$(ui_current)} status=${2:-}
-    [ -n "${1:-}" ] || status=--status
+    if [ -z "${1:-}" ]; then
+        [ -n "$(tmux show -qv -t "=$ui_session:" @tt_ui_client 2>/dev/null)" ] || return 0
+        status=--status
+    fi
     case $which in
     find) ui_find_rows ;;
     agents) ui_agents_rows ;;
@@ -237,8 +246,8 @@ ui_footer() {
     esac
 }
 
-# ui_tab <tab|next|prev> [columns]: the fzf actions that show the tab, and makes it the one fzf shows. The rows come
-# from fzf's reload, after the header has changed, so the ui opening on the tab needn't wait for them. find's
+# ui_tab <tab|next|prev> [columns]: the fzf actions that show the tab, and makes it the one fzf shows. It shows at
+# once, listing only loading; its rows follow (ui_loaded), so the ui opening on the tab needn't wait for them. find's
 # preview takes the width its last rows left beside them, as pick's does (columns: fzf's width, $FZF_COLUMNS inside
 # fzf). The query is cleared before these actions, not by them: from a transform, fzf 0.74 brings it back on
 # hide-input.
@@ -257,6 +266,7 @@ ui_tab() {
     mkdir -p "$pickers"
     echo "$which" >"$ui_tab_file"
     rm -f "$ui_grab_file"
+    echo "$which" >"$ui_load_file"
     a="unbind($ui_tab_keys)+clear-multi+change-prompt(> )"
     a+="+change-header($(ui_header "$which"))+change-footer($(ui_footer "$which"))"
     case $which in
@@ -276,11 +286,30 @@ ui_tab() {
     order) a+="+rebind(j,k,l)+hide-input+change-multi(0)+change-nth(..)+hide-preview" ;;
     agents) a+="+hide-input+change-multi(0)+change-nth(..)+hide-preview" ;;
     esac
-    a+="+reload-sync($self _ui-rows $which)+first"
-    # Past the first head.
-    [ "$which" != agents ] || a+="+down"
-    [ "$which" != archive ] || a+="+reload($self _ui-rows archive --status)"
-    echo "$a"
+    # A second reload here would cancel this one: the rows follow once it has loaded (ui_loaded).
+    printf '%s+reload-sync(printf %s - loading…)\n' "$a" "'%s\t\033[2m%s\033[0m\n'"
+}
+
+# ui_loaded: what fzf does once a list has loaded, as fzf actions: after a tab's loading, its rows, the cursor on the
+# first (fzf keeps its place in the list: loading's one row); after agents', past the first head, unless the cursor
+# has moved since, and after archive's, their statuses, which take a second.
+ui_loaded() {
+    local self which listed
+    self=$(printf %q "$0")
+    read -r which listed 2>/dev/null <"$ui_load_file" || return 0
+    if [ -n "$listed" ]; then
+        rm -f "$ui_load_file"
+        case $which in
+        agents) [ "${FZF_POS:-1}" != 1 ] || echo down ;;
+        archive) echo "reload($self _ui-rows archive --status)" ;;
+        esac
+        return
+    fi
+    case $which in
+    agents | archive) echo "$which listed" >"$ui_load_file" ;;
+    *) rm -f "$ui_load_file" ;;
+    esac
+    echo "reload-sync($self _ui-rows $which)"
 }
 
 # ui_enter <id...>: what enter does on the tab's rows (the selected ones, or the one under the cursor), as fzf actions.
@@ -289,8 +318,14 @@ ui_enter() {
     self=$(printf %q "$0")
     [ $# -gt 0 ] && [ "$1" != - ] || return 0
     case $(ui_current) in
-    find) ui_go "$1" ;;
-    order) ui_go "$(tmux display -p -t "=$1:" '#{session_id}')" ;;
+    find)
+        ui_go "$1"
+        ui_empty
+        ;;
+    order)
+        ui_go "$(tmux display -p -t "=$1:" '#{session_id}')"
+        ui_empty
+        ;;
     agents)
         read -ra args <<<"$1"
         if [ "${args[1]}" = --set-model ]; then
@@ -302,17 +337,18 @@ ui_enter() {
         fi
         ;;
     archive) printf 'execute(%s _ui-archive %s)+reload-sync(%s _ui-rows archive --status)\n' "$self" "$*" "$self" ;;
-    restore) printf 'execute(%s _ui-restore %s)\n' "$self" "$1" ;;
+    restore) printf 'execute(%s _ui-restore %s)+%s\n' "$self" "$1" "$(ui_empty)" ;;
     esac
 }
 
 # ui_code <code>: the fzf actions of find's code: to its row, and on there, unless the list is shorter (pos() stops at
-# the last row).
+# the last row) or it's loading.
 # shellcheck disable=SC2016 # fzf's shell expands it
 ui_code() {
     local i=${ui_codes%%"$1"*}
     i=$((${#i} + 1))
-    printf 'pos(%d)+execute-silent[test "$FZF_POS" = %d && %s]\n' "$i" "$i" "$(ui_go_cmd)"
+    printf 'pos(%d)+transform[test "$FZF_POS" = %d && test {1} != - || exit 0; %s >/dev/null; echo %q]\n' \
+        "$i" "$i" "$(ui_go_cmd)" "$(ui_empty)"
 }
 
 # ui_key <j|k|l> [session]: what the key does on the tab shown, as fzf actions: in order, j and k move the cursor, or
@@ -407,7 +443,8 @@ ui_serve() {
         rm -f "$ui_sock"
         ESCDELAY=25 fzf --listen="$ui_sock" --id-nth=1 --ansi --no-sort --no-hscroll --ellipsis= --no-input --multi \
             --delimiter='\t' --with-nth=2.. --tabstop=1 --info=inline-right \
-            --bind="start:$(ui_tab find 200)" "${binds[@]}" \
+            --bind="start:transform($self _ui-tab find 200)" \
+            --bind="load:transform:[ ! -s $(printf %q "$ui_load_file") ] || $self _ui-loaded" "${binds[@]}" \
             --bind="/:show-input+change-prompt(/ )+unbind($ui_code_keys,/)" \
             --bind="esc:clear-query+transform:$esc" \
             --bind="ctrl-c:$(ui_close),ctrl-g:$(ui_close),ctrl-q:$(ui_close)" \
