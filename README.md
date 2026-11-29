@@ -303,6 +303,9 @@ jq 'reduce (["SessionStart", null, "start"], ["UserPromptSubmit", null, "working
 # Codex: the first one asks to trust tt's hooks, and each repo (its worktrees
 # follow); trust both.
 codex login
+# Each Codex in its own process, not a shared background server: hooks then
+# run in the agent's pane and can tag it.
+codex features disable daemon_auto_start
 
 # A repo's CLAUDE.md reaches Codex as AGENTS.md, in the repo:
 ln -s CLAUDE.md AGENTS.md
