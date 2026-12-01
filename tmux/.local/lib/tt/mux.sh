@@ -25,10 +25,14 @@ mux_session_name() {
     echo "$name"
 }
 
+# mux_new_session <args...>: tmux new-session, run from $HOME. A server it starts keeps that directory, and once the
+# directory is deleted every new pane starts in it, whatever -c says.
+mux_new_session() { (cd ~ && tmux new-session "$@"); }
+
 # mux_create_project <root>: a repo's project session with its orchestrator window; prints the orchestrator's pane.
 mux_create_project() {
     local root=$1 out s w p
-    out=$(tmux new-session -d -P -F "#{session_id}$us#{window_id}$us#{pane_id}" \
+    out=$(mux_new_session -d -P -F "#{session_id}$us#{window_id}$us#{pane_id}" \
         -s "$(mux_session_name "$root")" -n orch -c "$root")
     IFS=$us read -r s w p <<<"$out"
     tmux set -t "$s" @kind agent \; set -t "$s" @repo "$root" \; set -w -t "$w" @role orchestrator

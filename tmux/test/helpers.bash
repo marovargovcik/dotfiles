@@ -45,6 +45,21 @@ start_tmux() {
     tmux -f /dev/null new-session -d -s keep -c "$HOME" \; set -g default-command 'bash --norc --noprofile'
 }
 
+# stop_tmux: no server running, as before tt's first command after a reboot.
+stop_tmux() {
+    local pid
+    pid=$(tmux display -p '#{pid}')
+    tmux kill-server
+    while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
+}
+
+# starts_in <dir>: whether a new window there starts there, with a shell that resolves its directory.
+starts_in() {
+    tmux new-window -d -c "$1" "bash --norc --noprofile -c 'pwd -P >$tmp/pwd'"
+    eventually test -s "$tmp/pwd"
+    assert_equal "$(cat "$tmp/pwd")" "$1"
+}
+
 # stub <tool> [script]: a stand-in for the tool that runs the script, such as `exit 1`.
 stub() {
     printf '#!/usr/bin/env bash\n%s\n' "${2:-}" >"$tmp/bin/$1"

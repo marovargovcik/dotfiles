@@ -64,7 +64,7 @@ plain_pane() {
     if tmux has-session -t "=$sname" 2>/dev/null; then
         tmux new-window -d -P -F '#{pane_id}' -t "=$sname:" -c "$cwd"
     else
-        tmux new-session -d -P -F '#{pane_id}' -s "$sname" -c "$cwd"
+        mux_new_session -d -P -F '#{pane_id}' -s "$sname" -c "$cwd"
     fi
 }
 

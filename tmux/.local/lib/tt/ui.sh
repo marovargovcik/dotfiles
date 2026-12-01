@@ -408,7 +408,7 @@ ui_running() { [ -S "$ui_sock" ] && curl -s -o /dev/null --max-time 1 --unix-soc
 ui_start() {
     local i
     if ! tmux has-session -t "=$ui_session" 2>/dev/null; then
-        tmux new-session -d -s "$ui_session" -x 200 -y 50 "exec $(printf %q "$src") _ui-serve" \; set status off
+        mux_new_session -d -s "$ui_session" -x 200 -y 50 "exec $(printf %q "$src") _ui-serve" \; set status off
         local landed="#{&&:#{==:#{session_name},$ui_session},#{!=:#{client_name},#{@tt_ui_client}}}"
         tmux set-hook -g 'client-session-changed[90]' "if -F '$landed' 'switch-client -n'"
     fi

@@ -45,3 +45,11 @@ two:$tmp/wt/two"
     assert_failure
     assert_output "tt: $tmp is not in a git repo"
 }
+
+@test "a server tt proj starts runs from home: run from a directory deleted later, new panes still start" {
+    stop_tmux
+    mkdir "$tmp/gone"
+    (cd "$tmp/gone" && "$tt" proj "$tmp/app" </dev/null) || true
+    rm -rf "$tmp/gone"
+    starts_in "$tmp/app"
+}

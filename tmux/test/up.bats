@@ -19,10 +19,7 @@ teardown() {
 
 # restart: a server that starts empty, as after a reboot.
 restart() {
-    local pid
-    pid=$(tmux display -p '#{pid}')
-    tmux kill-server
-    while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
+    stop_tmux
     start_tmux
     : >"$tmp/claude.log"
 }
@@ -125,4 +122,23 @@ task::task:$TT_WORKTREES/app/task"
     run "$tt" up </dev/null
     assert_success
     assert_equal "$(tmux list-sessions -F '#{session_name}' | tr '\n' ' ')" "keep tt-ui "
+}
+
+@test "a server up starts with a project session runs from home: run from a directory deleted later, new panes still start" {
+    agent_in "$orch"
+    stop_tmux
+    mkdir "$tmp/gone"
+    (cd "$tmp/gone" && "$tt" up </dev/null)
+    rm -rf "$tmp/gone"
+    starts_in "$tmp/app"
+}
+
+@test "so does one up starts with a session for an agent outside the project sessions" {
+    plain=$(tmux new-window -d -P -F '#{pane_id}' -t keep: -n notes -c "$tmp" claude)
+    agent_in "$plain"
+    stop_tmux
+    mkdir "$tmp/gone"
+    (cd "$tmp/gone" && "$tt" up </dev/null)
+    rm -rf "$tmp/gone"
+    starts_in "$tmp/app"
 }
