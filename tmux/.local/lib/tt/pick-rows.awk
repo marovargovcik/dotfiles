@@ -1,4 +1,4 @@
-# tt pick's rows, from a line per pane of tmux list-panes, the fields of pick_rows' format:
+# tt ui's find rows, from a line per pane of tmux list-panes, the fields of pick_rows' format:
 #   1 session id, 2 session name, 3 its window count, 4 window id, 5 window index, 6 window name, 7 its pane count,
 #   8 window role, 9 pane id, 10 pane index, 11 whether it's the window's active pane, 12 what it does, 13 title,
 #   14 directory name, 15 agent state, 16 whether the agent was seen since

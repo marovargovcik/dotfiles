@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# tt archive and tt archived: a task's worktree goes, its branch stays, and the log remembers it for restore.
+# tt archive: a task's worktree goes, its branch stays, and the log remembers it for restore.
 
 # shellcheck source=helpers.bash
 source "$BATS_TEST_DIRNAME/helpers.bash"
@@ -117,26 +117,10 @@ teardown() {
     assert [ -e "$path" ]
 }
 
-@test "with no window given, the tasks picked with fzf go" {
-    "$tt" new other </dev/null
-    FZF_PICK=nux-12 run "$tt" archive
-    assert_success
-    assert [ ! -e "$path" ]
-    assert [ -e "$TT_WORKTREES/app/other" ]
-    assert_equal "$(cut -f1 "$tmp/fzf.in")" "$window
-$(window_of "$TT_WORKTREES/app/other")"
-}
-
-@test "picking nothing archives nothing" {
-    run "$tt" archive
-    assert_success
-    assert [ -e "$path" ]
-}
-
-@test "the picker's rows: repo, title and branch, then what archiving would set aside" {
+@test "the archive tab's rows: repo, title and branch, then what archiving would set aside" {
     tmux select-pane -t "$window" -T '✳ Fix the login'
     git -C "$path" commit -q --allow-empty -m work
-    run "$tt" _archive-rows --status
+    run "$tt" _ui-rows archive --status
     assert_success
     assert_output "$window$(printf '\t')app          Fix the login                      nux-12-login                 1 ahead · not pushed"
 }
@@ -144,29 +128,17 @@ $(window_of "$TT_WORKTREES/app/other")"
 @test "a task's statuses: uncommitted files, a PR, nothing done" {
     touch "$path/a" "$path/b"
     stub gh 'echo MERGED'
-    run "$tt" _archive-rows --status
+    run "$tt" _ui-rows archive --status
     assert_output --partial "nux-12-login                 2 uncommitted · pr merged"
     rm "$path/a" "$path/b"
     stub gh 'exit 1'
-    run "$tt" _archive-rows --status
+    run "$tt" _ui-rows archive --status
     assert_output --partial "nux-12-login                 untouched"
 }
 
-@test "with no tasks, archive says so" {
-    "$tt" archive "$window"
+@test "with no window given, archive refuses" {
     run "$tt" archive
     assert_failure
-    assert_output "tt: no tasks"
-}
-
-@test "archived lists the log: date, repo, branch, title" {
-    tmux select-pane -t "$window" -T '✳ Fix the login'
-    "$tt" archive "$window" 2>/dev/null
-    run "$tt" archived
-    assert_output "$(date +%F)  app            nux-12-login                 Fix the login"
-}
-
-@test "archived with nothing archived" {
-    run "$tt" archived
-    assert_output "nothing archived"
+    assert_output "tt: archive <window...>; tt ui's archive tab picks them"
+    assert [ -e "$path" ]
 }

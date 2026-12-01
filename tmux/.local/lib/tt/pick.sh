@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# tt pick: fuzzy-finds a session, window or pane, as a tree. Also the pickers' shared parts: the preview of a row's
-# pane, and the reload an agent's state change triggers.
+# tt ui's find tab, its parts: the rows (a session, window or pane each, as a tree), the preview of a row's pane, its
+# keys' kills and pull request, and the reload an agent's state change triggers.
 
 [ -z "${tt_lib_pick:-}" ] || return 0
 tt_lib_pick=1
@@ -8,7 +8,7 @@ tt_lib_pick=1
 # shellcheck source=order.sh
 source "${BASH_SOURCE[0]%/*}/order.sh"
 
-# pick_rows: pick's rows, like the tree: a session, then each window, then each pane, but only for windows split
+# pick_rows: find's rows, like the tree: a session, then each window, then each pane, but only for windows split
 # into several (a one-pane window is its pane), sessions in tt order's order. Each row starts with its tmux id
 # ($ session, @ window, % pane), then the agent's state as an icon (a session or window takes the most urgent under
 # it: ⚠ blocked, ✓ done and not looked at, … working, a dim ✓ done and seen). A session row is its name in bold and a
@@ -29,21 +29,12 @@ pick_rows() {
         LC_ALL=C awk -F'\t' -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
 }
 
-# pick_nth <first>: --nth for pick's rows, each field from the first matched apart, so a query can't match across
+# pick_nth <first>: --nth for find's rows, each field from the first matched apart, so a query can't match across
 # the rows a session's row holds out of sight.
 pick_nth() { seq -s, "$1" $(($1 + 300)); }
 
-# live <kind>: fzf options, in live_opts, for a picker that reloads with tt _<kind>-rows when told to (tt _notify);
-# --id-nth keeps the cursor on its row across a reload. The socket goes when tt exits.
-live() {
-    mkdir -p "$pickers"
-    sock=$pickers/$1.$$.sock
-    trap 'rm -f "$sock"' EXIT
-    live_opts=(--listen="$sock" --id-nth=1)
-}
-
-# notify: tells every open picker to reload, in the background so a hook doesn't wait. A socket nothing answers on
-# is left over from a picker that died: it goes.
+# notify: tells every open picker (tt ui's) to reload with tt _<kind>-rows, in the background so a hook doesn't wait. A
+# socket nothing answers on is left over from a picker that died: it goes.
 notify() {
     local s kind self
     self=$(printf %q "$0")
@@ -53,26 +44,6 @@ notify() {
         curl -s -o /dev/null --max-time 2 --unix-socket "$s" http://localhost \
             -d "reload-sync($self _$kind-rows)" || rm -f "$s"
     done >/dev/null 2>&1 &
-}
-
-# pick: goes to the row picked: enter goes there, ctrl-o opens the pull request of the row's branch, ctrl-x kills that
-# row, ctrl-s the row's whole session, ctrl-/ hides or shows the preview. The preview takes the width the rows leave beside them, or sits below when that's under 60
-# columns, so the list never gets cut short.
-pick() {
-    local self target rows list layout keys='enter: go  ctrl-o: open PR  ctrl-x: kill this row  ctrl-s: kill its session  ctrl-/: preview'
-    self=$(printf %q "$0")
-    live pick
-    rows=$(pick_rows)
-    list=$(($(cut -f2- <<<"$rows" | sed 's/\x1b\[[0-9;]*m//g; s/ \{1000\}.*//' | wc -L) + 4))
-    layout="right,$(($(tput cols) - list)),follow,<$((list + 60))(down,50%,follow)"
-    target=$(fzf "${live_opts[@]}" --ansi --no-sort --no-hscroll --ellipsis= --with-nth=2.. \
-        --delimiter='\t' --nth="$(pick_nth 1)" --header="$keys" \
-        --bind="ctrl-x:execute($self _kill row {1})+reload($self _pick-rows)" \
-        --bind="ctrl-s:execute($self _kill session {1})+reload($self _pick-rows)" \
-        --bind="ctrl-o:execute-silent($self _pr {1})" \
-        --bind=ctrl-/:toggle-preview \
-        --preview="$self _preview {1}" --preview-window="$layout" <<<"$rows" | cut -f1) || exit 0
-    mux_focus "$target"
 }
 
 # capture <pane>: the pane as it looks now, without the blank lines below the last output, so following the end shows

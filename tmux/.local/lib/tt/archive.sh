@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# tt archive, archived and restore: a task's worktree goes (its branch stays) and comes back at the same path, so
+# tt archive and restore: a task's worktree goes (its branch stays) and comes back at the same path, so
 # `claude --resume` finds the conversation. $log holds a line per archived task.
 
 [ -z "${tt_lib_archive:-}" ] || return 0
@@ -143,7 +143,7 @@ empty_trash() {
         _ "$1" "$trash_root" >/dev/null 2>&1 &
 }
 
-# status_of <path> <agent state>: what a worktree has that archiving would set aside, for archive's picker.
+# status_of <path> <agent state>: what a worktree has that archiving would set aside, for tt ui's archive tab.
 status_of() {
     local path=$1 agent=$2 pr base ahead n out tags=()
     cd "$path" || return
@@ -181,7 +181,7 @@ push_tag() {
     [ "$unpushed" -eq 0 ] || tags+=("$unpushed unpushed")
 }
 
-# task_row <window> <path> <repo> <label>: a task as archive's picker shows it, before its status: repo, label,
+# task_row <window> <path> <repo> <label>: a task as tt ui's archive tab shows it, before its status: repo, label,
 # branch. Long branches are cut so the status after them stays in view.
 task_row() {
     local w=$1 path=$2 repo=$3 label branch
@@ -191,7 +191,7 @@ task_row() {
     printf '%s\t%-12s %-34.34s %s%*s ' "$w" "${repo##*/}" "$label" "$branch" $((28 - ${#branch})) ''
 }
 
-# rows [--status]: archive's picker rows, one per task; with --status, statuses fetched in parallel and printed in
+# rows [--status]: tt ui's archive tab's rows, one per task; with --status, statuses fetched in parallel and printed in
 # task order.
 rows() {
     local tmp i=0 w path agent repo label
@@ -208,43 +208,12 @@ rows() {
     rm -rf "$tmp"
 }
 
-# pick_tasks: the windows of the tasks picked with fzf. The rows show at once; statuses (about a second each, gh and
-# git status in parallel) replace them when ready. --id-nth keeps what's selected across the reload.
-pick_tasks() {
-    local self keys='tab: select  ctrl-a: all  enter: archive'
-    self=$(printf %q "$0")
-    rows | fzf --multi --with-nth=2.. --delimiter='\t' --id-nth=1 \
-        --bind=ctrl-a:toggle-all --header="$keys  (loading status…)" \
-        --bind="start:reload-sync($self _archive-rows --status)+change-header($keys)" \
-        --preview="$self _preview {1}" --preview-window=right,50%,follow | cut -f1
-}
-
-# archive_cmd [window...]: archives the windows given, or those picked; fails if any stays.
+# archive_cmd <window...>: archives the windows given; fails if any stays.
 archive_cmd() {
-    local picked w rc=0 i=0
-    if [ $# -eq 0 ]; then
-        [ -n "$(mux_tasks)" ] || die "no tasks"
-        mapfile -t picked < <(pick_tasks)
-        set -- "${picked[@]}"
-    fi
+    local w rc=0 i=0
+    [ $# -gt 0 ] || die "archive <window...>; tt ui's archive tab picks them"
     for w; do archive "$w" "$((++i))/$#" || rc=1; done
     return $rc
-}
-
-# archived: lists archived tasks.
-archived() {
-    [ -s "$log" ] || {
-        echo "nothing archived"
-        return 0
-    }
-    awk -F'\t' '{ n = split($2, r, "/"); printf "%s  %-14s %-28s %s\n", $1, r[n], $3, $6 }' "$log"
-}
-
-# repo_query: starts restore's picker on the repo of $PWD, if it's in one; ctrl+u clears it.
-repo_query() {
-    local root
-    root=$(repo_root .) || return 0
-    printf "'%s " "${root##*/}"
 }
 
 # log_line_of <key>: the line of the newest archived task whose branch carries the key (e.g. NUX-392) as a whole
@@ -253,26 +222,17 @@ log_line_of() {
     awk -F'\t' -v k="${1,,}" 'tolower($3) ~ ("(^|[/-])" k "(-|$)") { n = NR } END { print n }' "$log"
 }
 
-# pick_log_line: the line of an archived task picked with fzf, newest first.
-pick_log_line() {
-    awk -F'\t' '{ k = split($2, r, "/"); printf "%d\t%s  %-14s %-28s %s\n", NR, $1, r[k], $3, $6 }' "$log" |
-        fzf --tac --no-sort --with-nth=2.. --delimiter='\t' --query="$(repo_query)" | cut -f1
-}
-
-# restore [-p prompt] [key]: the newest archived task whose branch has the key, or one picked: restore_line.
+# restore [-p prompt] <key>: the newest archived task whose branch has the key: restore_line.
 restore() {
     local prompt='' opt OPTIND=1 n
     while getopts p: opt; do
         case $opt in p) prompt=$OPTARG ;; *) exit 2 ;; esac
     done
     shift $((OPTIND - 1))
+    [ -n "${1:-}" ] || die "restore [-p prompt] <key>; tt ui's restore tab picks one"
     [ -s "$log" ] || die "nothing archived"
-    if [ -n "${1:-}" ]; then
-        n=$(log_line_of "$1")
-        [ -n "$n" ] || die "nothing archived matches $1"
-    else
-        n=$(pick_log_line) || exit 0
-    fi
+    n=$(log_line_of "$1")
+    [ -n "$n" ] || die "nothing archived matches $1"
     restore_line "$n" "$prompt"
 }
 

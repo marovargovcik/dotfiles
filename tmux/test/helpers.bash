@@ -93,15 +93,11 @@ printf "%s\t%s\n" "$PWD" "${a//$'"'\\n'"'/ }" >>"'"$tmp"'/codex.log"
 exec -a codex cat'
 }
 
-# stub_fzf: an fzf that keeps its input in $tmp/fzf.in and its arguments in $tmp/fzf.args, and picks the lines
-# matching $FZF_PICK, or none (as esc does).
-stub_fzf() {
-    # shellcheck disable=SC2016 # expanded by the stub
-    stub fzf 'cat >"'"$tmp"'/fzf.in"
-printf "%s\n" "$@" >"'"$tmp"'/fzf.args"
-[ -n "${FZF_PICK:-}" ] || exit 130
-grep -E -- "$FZF_PICK" "'"$tmp"'/fzf.in"'
-}
+# stub_fzf: an fzf that picks nothing, as esc does, so no test waits on one.
+stub_fzf() { stub fzf 'cat >/dev/null; exit 130'; }
+
+# find_rows: tt ui's find rows without their codes.
+find_rows() { "$tt" _ui-rows find | cut -f1,3-; }
 
 # stub_composer <agent> <screen>: an agent whose TUI shows the screen, waits for a bracketed paste and a separate
 # Enter, then records the bytes submitted in $tmp/<agent>.input.

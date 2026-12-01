@@ -7,7 +7,7 @@ tt_lib_common=1
 
 log=${XDG_STATE_HOME:-$HOME/.local/state}/tt/archive.tsv
 trash_root=${XDG_CACHE_HOME:-$HOME/.cache}/tt/trash
-# The order tt pick lists sessions in, a name per line (tt order).
+# The order tt ui's find lists sessions in, a name per line (tt order).
 order=${XDG_STATE_HOME:-$HOME/.local/state}/tt/session-order
 # What tt up reopens: a line per agent pane, rewritten on every agent state change.
 open=${XDG_STATE_HOME:-$HOME/.local/state}/tt/open.tsv

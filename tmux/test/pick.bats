@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# tt pick's rows, a tree of sessions, windows and panes with the agents' states, and its preview of a row's pane.
+# tt ui's find rows, a tree of sessions, windows and panes with the agents' states, and its preview of a row's pane.
 
 # shellcheck source=helpers.bash
 source "$BATS_TEST_DIRNAME/helpers.bash"
@@ -30,7 +30,7 @@ rule() { printf '─%.0s' $(seq "$1"); }
     agent_in "$task" blocked
     tmux select-pane -t "$task" -T '✳ Fix the login'
     shell=$(tmux split-window -d -P -F '#{pane_id}' -t "$task" -c "$tmp/app")
-    run "$tt" _pick-rows
+    run find_rows
     assert_success
     assert_equal "$(plain <<<"$output" | tr '\t' '|')" "$(tag app session_id)|⚠ app $(rule 37) 2 windows
 $(tag app:0 window_id)|✓ ├─ 0 orch ◆     done     app  app:0
@@ -44,7 +44,7 @@ $(tag keep:0 window_id)|  └─ 0 bash       bash     home  keep:0"
 @test "a session's row, and a split window's, hold what's under them out of sight, so a search keeps them" {
     tmux select-pane -t "$task" -T '✳ Fix the login'
     shell=$(tmux split-window -d -P -F '#{pane_id}' -t "$task" -c "$tmp/app")
-    run "$tt" _pick-rows
+    run find_rows
     assert_success
     under "$(tag app session_id)" | grep -qF 'Fix the login  app:1.0'
     under "$(tag app session_id)" | grep -qF '└─ .1        bash    app  app:1.1'
@@ -56,26 +56,26 @@ $(tag keep:0 window_id)|  └─ 0 bash       bash     home  keep:0"
 
 @test "what a row holds out of sight is a field per row under it" {
     shell=$(tmux split-window -d -P -F '#{pane_id}' -t "$task" -c "$tmp/app")
-    run "$tt" _pick-rows
+    run find_rows
     assert_equal "$(grep "^$(tag app session_id)" <<<"$output" | awk -F'\t' '{ print NF }')" 6
 }
 
 @test "a window's name is shown whole, however long" {
     tmux rename-window -t app:1 admin/ove-171-ban-the-syntactic-scala-style-rules-with
-    run "$tt" _pick-rows
+    run find_rows
     assert_success
     plain <<<"$output" | grep -q '└─ 1 admin/ove-171-ban-the-syntactic-scala-style-rules-with task '
 }
 
 @test "the icons: red blocked, green done and not looked at, yellow working, dim done and seen" {
     agent_in "$task" working
-    run "$tt" _pick-rows
+    run find_rows
     assert_line --index 2 --partial $'\033[33m…\033[0m └─ 1'
     TMUX_PANE=$task "$tt" state "done" <<<"{\"session_id\": \"claude-${task#%}\"}"
-    run "$tt" _pick-rows
+    run find_rows
     assert_line --index 2 --partial $'\033[32m✓\033[0m └─ 1'
     tmux set -p -t "$task" @agent_seen 1
-    run "$tt" _pick-rows
+    run find_rows
     assert_line --index 2 --partial $'\033[2m✓\033[0m └─ 1'
 }
 

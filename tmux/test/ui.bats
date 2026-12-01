@@ -47,16 +47,15 @@ ask() { curl -s --unix-socket "$ui/ui.sock" http://localhost | jq -r "$1"; }
 says() { [ "$(ask "$1")" = "$2" ]; }
 
 # listed: whether fzf lists as many rows as find has.
-listed() { says .totalCount "$("$tt" _pick-rows | wc -l | tr -d ' ')"; }
+listed() { says .totalCount "$(find_rows | wc -l | tr -d ' ')"; }
 
 # order_is <sessions>: whether tt order lists the sessions, on one line.
 order_is() { [ "$("$tt" order | tr '\n' ' ')" = "$1" ]; }
 
-@test "find's rows are pick's, each with a code after its id: 0-9, then a-z, top down, and none past z" {
+@test "find's rows each have a code after their id: 0-9, then a-z, top down, and none past z" {
     for _ in $(seq 36); do tmux new-window -d -t keep:; done
     run "$tt" _ui-rows find
     assert_success
-    assert_equal "$(cut -f1 <<<"$output")" "$("$tt" _pick-rows | cut -f1)"
     assert_equal "$(cut -f2 <<<"$output" | plain | head -36 | tr -d '\n')" 0123456789abcdefghijklmnopqrstuvwxyz
     assert_equal "$(cut -f2 <<<"$output" | sed -n 37p)" " "
 }

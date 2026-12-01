@@ -136,23 +136,6 @@ $task: claude → codex (gpt-6.2-sol)"
     assert_output "tt: $shell runs no agent"
 }
 
-@test "the menu: this pane or all of them, what changes nothing greyed out" {
-    real=$(command -v tmux)
-    # shellcheck disable=SC2016 # expanded by the stub
-    stub tmux '[ "$1" = display-menu ] && { printf "%s\n" "$@" >"'"$tmp"'/menu"; exit; }
-exec '"$real"' "$@"'
-    agent_in "$orch"
-    agent_in "$task"
-    "$tt" switch --menu "$task" client
-    run grep -e → "$tmp/menu"
-    assert_output "-this pane → claude
-this pane → codex (gpt-6.2-sol)
--all panes → claude
-all panes → codex (gpt-6.2-sol) (2)"
-    grep -qxF " agents: new ones start claude " "$tmp/menu"
-    grep -qxF "run-shell -b \"$tt switch --force codex $task >/dev/null\"" "$tmp/menu"
-}
-
 @test "--model: what tt starts the agent on from now on, whatever Codex's own config says" {
     agent_in "$task"
     run "$tt" switch --model gpt-6-luna codex "$task"
@@ -181,36 +164,4 @@ all panes → codex (gpt-6.2-sol) (2)"
     provider codex
     run "$tt" switch
     assert_output "codex (gpt-reserve)"
-}
-
-@test "the menu picks Codex's model from its cache, then shows the agents menu again" {
-    real=$(command -v tmux)
-    # shellcheck disable=SC2016 # expanded by the stub
-    stub tmux '[ "$1" = display-menu ] && { printf "%s\n" "$@" >"'"$tmp"'/menu"; exit; }
-exec '"$real"' "$@"'
-    mkdir -p "$HOME/.codex"
-    echo '{"models": [{"slug": "gpt-6.2-sol", "description": "Fast", "visibility": "list"},
-        {"slug": "gpt-6.2-astra", "description": "Most capable", "visibility": "list"}]}' >"$HOME/.codex/models_cache.json"
-    provider codex
-    "$tt" switch --menu "$task" client
-    grep -qxF " agents: new ones start codex · gpt-6.2-sol " "$tmp/menu"
-    grep -qxF "codex model: gpt-6.2-sol" "$tmp/menu"
-    "$tt" switch --models "$task" client
-    run grep -e '^-\{0,1\}gpt-' "$tmp/menu"
-    assert_output "-gpt-6.2-sol  Fast
-gpt-6.2-astra  Most capable"
-    grep -qxF "run-shell -b \"$tt switch --set-model codex gpt-6.2-astra; $tt switch --menu $task client\"" "$tmp/menu"
-}
-
-@test "the menu picks Claude's model from its aliases, default first" {
-    real=$(command -v tmux)
-    # shellcheck disable=SC2016 # expanded by the stub
-    stub tmux '[ "$1" = display-menu ] && { printf "%s\n" "$@" >"'"$tmp"'/menu"; exit; }
-exec '"$real"' "$@"'
-    "$tt" switch --menu "$task" client
-    grep -qxF "claude model: default" "$tmp/menu"
-    "$tt" switch --models "$task" client claude
-    grep -qxF -- "-default  Claude Code picks" "$tmp/menu"
-    grep -qxF opus "$tmp/menu"
-    grep -qxF "run-shell -b \"$tt switch --set-model claude opus; $tt switch --menu $task client\"" "$tmp/menu"
 }

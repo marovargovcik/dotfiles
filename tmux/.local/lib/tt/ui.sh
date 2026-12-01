@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# tt ui: tt's pickers as the tabs of one fzf: find (tt pick), agents (tt switch's menu), archive, restore and order.
+# tt ui: tt's pickers as the tabs of one fzf: find, agents (tt switch), archive, restore and order.
 # The fzf keeps running in a session of its own, $ui_session, so a shortcut shows it at once: tt ui tells it which tab
 # to show, on its --listen socket, then switches the client to the session; closing switches it back. Not a popup:
 # one would hold a second tmux client attached to the session, and tmux waits 500ms after each esc there, for
@@ -71,7 +71,7 @@ ui_close() {
     printf 'tmux switch-client -c "$c" -n; tmux set -u -t =%s: @tt_ui_client]+%s\n' "$ui_session" "$(ui_empty)"
 }
 
-# ui_find_rows: pick's rows, each with its code after its id; their width (in characters, as shown, with the code)
+# ui_find_rows: pick_rows, each with its code after its id; their width (in characters, as shown, with the code)
 # goes to $ui_find_width. LC_ALL=C: the width counts characters from UTF-8 bytes, as pick-rows.awk does.
 ui_find_rows() {
     mkdir -p "$pickers"
@@ -104,7 +104,7 @@ ui_choice() {
     fi
 }
 
-# ui_agents_rows: tt switch's menu as rows, in sections: the pane the ui was opened from to either agent, all panes to
+# ui_agents_rows: tt switch as rows, in sections: the pane the ui was opened from to either agent, all panes to
 # either, then each agent's model. A row's id is the tt command it runs, a head's -.
 ui_agents_rows() {
     local pane cur where to name n busy agent m slug desc w id slugs=() descs=()
@@ -248,9 +248,8 @@ ui_footer() {
 
 # ui_tab <tab|next|prev> [columns]: the fzf actions that show the tab, and makes it the one fzf shows. It shows at
 # once, listing only loading; its rows follow (ui_loaded), so the ui opening on the tab needn't wait for them. find's
-# preview takes the width its last rows left beside them, as pick's does (columns: fzf's width, $FZF_COLUMNS inside
-# fzf). The query is cleared before these actions, not by them: from a transform, fzf 0.74 brings it back on
-# hide-input.
+# preview takes the width its last rows left beside them (columns: fzf's width, $FZF_COLUMNS inside fzf). The query is
+# cleared before these actions, not by them: from a transform, fzf 0.74 brings it back on hide-input.
 ui_tab() {
     local which=$1 cols=${2:-${FZF_COLUMNS:-120}} self a i list
     self=$(printf %q "$0")

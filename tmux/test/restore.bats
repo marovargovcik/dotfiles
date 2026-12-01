@@ -49,20 +49,10 @@ teardown() {
     assert_output "tt: nothing archived matches NUX-1"
 }
 
-@test "with no key, the task picked with fzf, newest last and the repo of \$PWD as the query" {
-    FZF_PICK=signup run "$tt" restore </dev/null
-    assert_success
-    assert [ -d "$TT_WORKTREES/app/nux-34-signup" ]
-    assert_equal "$(cut -f1 "$tmp/fzf.in")" "1
-2"
-    assert_equal "$(sed -n 1p "$tmp/fzf.in" | cut -f2 | tr -s ' ')" "$(date +%F) app nux-12-login "
-    grep -qxF -- "--query='app " "$tmp/fzf.args"
-}
-
-@test "picking nothing restores nothing" {
+@test "with no key it refuses" {
     run "$tt" restore </dev/null
-    assert_success
-    assert_equal "$(wc -l <"$XDG_STATE_HOME/tt/archive.tsv")" 2
+    assert_failure
+    assert_output "tt: restore [-p prompt] <key>; tt ui's restore tab picks one"
 }
 
 @test "with nothing archived it refuses" {

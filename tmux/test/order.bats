@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# tt order: the order tt pick lists sessions in, saved by name as sessions move.
+# tt order: the order tt ui's find lists sessions in, saved by name as sessions move.
 
 # shellcheck source=helpers.bash
 source "$BATS_TEST_DIRNAME/helpers.bash"
@@ -57,10 +57,10 @@ sessions() { "$tt" order | tr '\n' ' '; }
     assert_failure
 }
 
-@test "tt pick lists sessions in that order" {
+@test "find lists sessions in that order" {
     mkdir -p "${order%/*}"
     printf '%s\n' keep cc >"$order"
-    run "$tt" _pick-rows
+    run find_rows
     # A session row's id starts with $; with no agent in it, its first word is its name.
     assert_equal "$(plain <<<"$output" | awk -F'\t' '/^\$/ { split($2, w, " "); printf "%s ", w[1] }')" \
         "keep cc aa bb "

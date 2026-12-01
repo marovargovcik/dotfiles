@@ -290,7 +290,7 @@ gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 f=~/.claude/settings.json; mkdir -p ~/.claude; [ -s "$f" ] || echo '{}' > "$f"
 jq '. + {theme: "dark", editorMode: "vim", disableAgentView: true}' "$f" > "$f.new" && mv "$f.new" "$f"
 
-# tt's agent state (what tt send, tt pick, the status line and caffeine-agents
+# tt's agent state (what tt send, tt ui, the status line and caffeine-agents
 # read): Claude Code's hooks tag the tmux pane they run in
 jq 'reduce (["SessionStart", null, "start"], ["UserPromptSubmit", null, "working"],
         ["PostToolUse", null, "working"], ["PermissionRequest", null, "blocked"],
