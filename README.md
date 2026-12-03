@@ -143,7 +143,7 @@ sudo xbps-install -S \
   dbus elogind polkit xfce-polkit gnome-keyring libsecret \
   sway swaylock swayidle fprintd foot fuzzel mako libnotify batsignal i3status-rust brightnessctl \
   nerd-fonts noto-fonts-emoji gsettings-desktop-schemas \
-  grim slurp cliphist xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-termfilechooser xdg-utils \
+  grim slurp cliphist fzf xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-termfilechooser xdg-utils \
   lf chafa poppler-utils \
   pipewire wireplumber wiremix bluez bluetui libspa-bluetooth lsp-plugins-lv2 \
   iwd impala openresolv wireguard-tools \
@@ -175,7 +175,7 @@ containers and this repo's tests:
 
 ```sh
 sudo xbps-install -S \
-  tmux ncurses-term lsof fzf starship bash-completion zoxide eza bat \
+  tmux ncurses-term lsof starship bash-completion zoxide eza bat \
   unzip unrar \
   git-lfs github-cli lazygit delta \
   neovim gcc fd ripgrep mise \

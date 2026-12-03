@@ -1,39 +1,32 @@
 #!/bin/bash
-# $mod+c: the clipboard history in fuzzel, newest first, PNG images with a
-# thumbnail. Enter copies the entry back; shift+delete removes it and reopens
-# the list; ctrl+shift+delete clears the whole history.
+# $mod+c (in a floating foot): the clipboard history in fzf, newest first, with
+# the entry under the cursor previewed on the right, an image as a picture.
+# Enter copies the entry back; shift+delete removes it; ctrl+shift+delete
+# clears the whole history.
+#
+#   clip-menu                  the menu
+#   clip-menu _preview <id>    the preview pane: an image drawn as sixels, text as it is
 
-thumbs=${XDG_CACHE_HOME:-$HOME/.cache}/clip-menu
-mkdir -p "$thumbs"
+set -o pipefail
 
-# rows: cliphist's "<id>\t<preview>" lines, a PNG's with its thumbnail as the
-# icon (fuzzel draws only PNG and SVG). Thumbnails of entries no longer in the
-# history go.
-rows() {
-    local id preview keep=" "
-    while IFS=$'\t' read -r id preview; do
-        case $preview in
-        '[[ binary data '*' png '*)
-            [ -s "$thumbs/$id.png" ] || printf '%s\t\n' "$id" | cliphist decode >"$thumbs/$id.png"
-            printf '%s\t%s\0icon\x1f%s\n' "$id" "$preview" "$thumbs/$id.png"
-            keep+="$id.png "
-            ;;
-        *) printf '%s\t%s\n' "$id" "$preview" ;;
-        esac
-    done < <(cliphist list)
-    local file
-    for file in "$thumbs"/*.png; do
-        [ -e "$file" ] && [[ $keep != *" ${file##*/} "* ]] && rm -f "$file"
-    done
-}
-
-while :; do
-    entry=$(rows | fuzzel -d --config ~/.config/fuzzel/clip.ini --no-exit-on-keyboard-focus-loss \
-        --with-nth=2 --placeholder 'shift+del removes, ctrl+shift+del clears all')
-    case $? in
-    0) printf '%s\n' "$entry" | cliphist decode | wl-copy && exit ;;
-    10) printf '%s\n' "$entry" | cliphist delete && rm -f "$thumbs/${entry%%$'\t'*}.png" ;;
-    11) cliphist wipe && rm -f "$thumbs"/*.png && exit ;;
-    *) exit ;;
+if [ "${1:-}" = _preview ]; then
+    entry=$(printf '%s\t\n' "$2")
+    case $(cliphist list | grep -m1 "^$2	") in
+    *'	[[ binary data '*)
+        printf '%s\n' "$entry" | cliphist decode |
+            chafa -f sixel -s "${FZF_PREVIEW_COLUMNS}x${FZF_PREVIEW_LINES}" -
+        ;;
+    *) printf '%s\n' "$entry" | cliphist decode | head -200 ;;
     esac
-done
+    exit
+fi
+
+entry=$(cliphist list | fzf --delimiter='\t' --with-nth=2 --tiebreak=index --layout=reverse \
+    --preview "$0 _preview {1}" --preview-window=right,60%,border-left \
+    --header 'enter copy · shift+del remove · ctrl+shift+del clear all' \
+    --bind 'shift-delete:execute-silent(printf "%s\n" {} | cliphist delete)+reload(cliphist list)' \
+    --bind 'ctrl-shift-delete:execute-silent(cliphist wipe)+abort') || exit 0
+
+# setsid: wl-copy stays behind to serve the clipboard, and foot closing would
+# take it along.
+printf '%s\n' "$entry" | cliphist decode | setsid -f wl-copy

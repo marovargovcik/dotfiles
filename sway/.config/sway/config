@@ -57,6 +57,8 @@ bindsym $mod+Shift+r reload
 bindsym $mod+Shift+e exec swaynag -t warning -m 'You pressed the exit shortcut. Do you really want to exit sway? This will end your Wayland session.' -B 'Yes, exit sway' 'swaymsg exit'
 bindsym --release Mod1+Shift_L exec swaymsg input type:keyboard xkb_switch_layout next
 floating_modifier $mod normal
+# Clipboard history (bin package): fzf with a preview pane, in foot for its sixels.
+for_window [app_id="^clip-menu$"] floating enable, resize set 1300 700
 # File dialogs: lf in foot, started by the desktop portal (xdg package).
 for_window [app_id="^filechooser$"] floating enable, resize set 1100 700
 # Picker opened over a fullscreen app (see lf-fullscreen-wrapper.sh in the xdg package).
@@ -128,7 +130,7 @@ bindsym --locked XF86AudioMicMute exec wpctl set-mute @DEFAULT_AUDIO_SOURCE@ tog
 bindsym --locked XF86MonBrightnessDown exec brightnessctl set 5%-
 bindsym --locked XF86MonBrightnessUp exec brightnessctl set 5%+
 bindsym Print exec screenshot
-bindsym $mod+c exec clip-menu
+bindsym $mod+c exec foot -a clip-menu clip-menu
 
 # The session bus starts before sway; services it launches (desktop portal, screen sharing) need the display.
 exec dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP SWAYSOCK
