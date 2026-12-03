@@ -426,17 +426,26 @@ fprintd-enroll                              # right index finger by default
 fprintd-list maro
 ```
 
-**`/etc/pam.d/swaylock`** (replaces the shipped `auth include login`):
+**`/etc/pam.d/swaylock`** (replaces the shipped `auth include login`) and the
+helper it calls:
 
-```text
-auth  [success=1 default=ignore]  pam_unix.so          try_first_pass nullok
+```sh
+sudo install -m 0755 -o root -g root /dev/stdin /usr/local/bin/pam-authtok-empty <<'END'
+#!/bin/sh
+# pam_exec helper: succeed only when the password on stdin is empty.
+[ -z "$(tr -d '\000')" ]
+END
+sudo install -m 0644 -o root -g root /dev/stdin /etc/pam.d/swaylock <<'END'
+auth  [success=2 default=ignore]  pam_unix.so          try_first_pass nullok nodelay
+auth  [success=ok default=die]    pam_exec.so          quiet expose_authtok /usr/local/bin/pam-authtok-empty
 auth  required                    pam_fprintd.so       timeout=10
 auth  optional                    pam_gnome_keyring.so
+END
 ```
 
-The password is checked first and skips the reader when it is right. With
-`pam_fprintd` first, every typed password would wait on the reader as well.
-After a wrong password, touch the reader or wait out the 10 seconds.
+A right password skips the reader. A wrong one fails at once; only an empty
+one goes on to the reader, which would otherwise hold every wrong password
+for its 10 seconds.
 
 ## 7. Networking: iwd (Wi-Fi) + dhcpcd (wired) + resolvconf
 
@@ -817,7 +826,7 @@ sudo sv restart polkitd      # only for polkit
 | `/etc/conf.d/snapper` `/etc/snapper/configs/root` | `snapper create-config` + `set-config` (§1.3) |
 | `/var/service/*` | §2–3, §14–15, §18 |
 | `/etc/fonts/conf.d/10-sub-pixel-rgb.conf` `/etc/fonts/conf.d/10-hinting-full.conf` | §2 (symlinks) |
-| `/etc/elogind/logind.conf` `/etc/elogind/sleep.conf` `/etc/pam.d/swaylock` | §6 |
+| `/etc/elogind/logind.conf` `/etc/elogind/sleep.conf` `/etc/pam.d/swaylock` `/usr/local/bin/pam-authtok-empty` | §6 |
 | `/etc/default/grub` `/etc/dracut.conf.d/resume.conf` | §6 (UUID machine-specific) |
 | `/etc/iwd/main.conf` `/etc/dhcpcd.conf` `/etc/resolvconf.conf` | §7 |
 | `/etc/pam.d/system-login` | §8 |
