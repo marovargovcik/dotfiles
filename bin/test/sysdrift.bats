@@ -22,7 +22,7 @@ esac'
 @test "edits to packages' files come first, from xetcchanges" {
     run "$bin/sysdrift"
     assert_success
-    assert_equal "$(calls)" "xetcchanges $SYSDRIFT_ROOT/etc/*"
+    assert_equal "$(calls)" "xetcchanges"
 }
 
 @test "a file no package owns comes in full; owned ones don't come at all" {

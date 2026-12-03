@@ -29,7 +29,8 @@ owned() {
     }'
 }
 
-xetcchanges "$root/etc/*"
+# No argument: xetcchanges expands its own unquoted, which globs.
+xetcchanges
 
 comm -23 \
     <(find "$root/etc" "$root/usr/local" "$root/opt" -mindepth 1 \( -type f -o -type l \) 2>/dev/null |
