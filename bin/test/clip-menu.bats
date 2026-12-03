@@ -47,7 +47,7 @@ fzf_picks() {
 
 @test "the preview draws an image to the pane's size" {
     FZF_PREVIEW_COLUMNS=80 FZF_PREVIEW_LINES=40 run "$bin/clip-menu" _preview 2
-    assert_equal "$(calls)" "chafa -f sixel -s 80x40 - content 2"
+    assert_equal "$(calls)" "chafa -f sixel --scale max -s 80x40 - content 2"
 }
 
 @test "the preview shows text as it is" {
