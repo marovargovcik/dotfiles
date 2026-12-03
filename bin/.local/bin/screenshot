@@ -1,0 +1,21 @@
+#!/bin/bash
+# Print key: drag a region, or click a window or a screen; escape cancels. The
+# shot lands in the pictures folder and on the clipboard.
+
+# windows: each visible window's box, as slurp reads them ("x,y wxh").
+windows() {
+    swaymsg -t get_tree | jq -r '.. | select(.pid? and .visible?) | .rect | "\(.x),\(.y) \(.width)x\(.height)"'
+}
+
+# -o adds each screen as a box too.
+geometry=$(windows | slurp -o) || exit 0
+
+XDG_PICTURES_DIR=$HOME/pictures
+# shellcheck source=/dev/null
+[ -f "$HOME/.config/user-dirs.dirs" ] && . "$HOME/.config/user-dirs.dirs"
+mkdir -p "$XDG_PICTURES_DIR"
+file=$XDG_PICTURES_DIR/$(date +%Y%m%d_%Hh%Mm%Ss)_grim.png
+
+grim -g "$geometry" "$file" || exit
+wl-copy -t image/png <"$file"
+notify-send -i "$file" Screenshot "$(basename "$file")"

@@ -10,6 +10,7 @@ bin/**
 !bin/.local/bin/caffeine-menu
 !bin/.local/bin/caffeine-status
 !bin/.local/bin/power-menu
+!bin/.local/bin/screenshot
 !bin/.local/bin/start-statusbar
 !bin/.local/bin/usb-menu
 !bin/.local/bin/usb-status
