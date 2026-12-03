@@ -1,6 +1,11 @@
-# Lint tools this repo needs beyond the global mise config (which already has
-# lefthook, shellcheck, shfmt, rumdl, yamlfmt, gitleaks).
+# The pre-commit hook and the lint tools it runs.
 [tools]
+lefthook = "2.2.2"
+shellcheck = "0.11.0"
+shfmt = "3.14.1"
+"aqua:rvben/rumdl" = "0.3.0"
+yamlfmt = "latest"
+gitleaks = "latest"
 typos = "1.52.2"
 taplo = "0.10.0"
 stylua = "2.6.0"

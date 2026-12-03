@@ -134,7 +134,8 @@ sudo ln -s /etc/sv/dhcpcd /var/service/
 sudo xbps-install -Su xbps && sudo xbps-install -Su
 ```
 
-Then everything else in one go (with §1.2, this is the complete `xbps-query -m` set):
+Then the rest, in two parts; with §1.2 they are the complete `xbps-query -m`
+set. First what a working system needs:
 
 ```sh
 sudo xbps-install -S \
@@ -142,42 +143,57 @@ sudo xbps-install -S \
   dbus elogind polkit xfce-polkit gnome-keyring libsecret \
   sway swaylock swayidle fprintd foot fuzzel mako libnotify batsignal i3status-rust brightnessctl \
   nerd-fonts noto-fonts-emoji gsettings-desktop-schemas \
-  grim slurp wev clipman xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-termfilechooser xdg-utils \
+  grim slurp clipman xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-termfilechooser xdg-utils \
+  lf chafa poppler-utils \
   pipewire wireplumber wiremix bluez bluetui libspa-bluetooth lsp-plugins-lv2 \
   iwd impala openresolv wireguard-tools \
   udisks2 ntfs-3g exfatprogs \
   cups cups-filters cups-browsed avahi nss-mdns brother-brlaser \
   snapper-rollback grub-btrfs cronie chrony socklog-void tlp fwupd earlyoom \
-  git git-lfs github-cli mise uv neovim gcc starship bash-completion fzf fd ripgrep zoxide eza bat delta \
-  lazygit tmux ncurses-term lf chafa poppler-utils firefox ffmpeg curl jq lsof stow unzip unrar \
-  bats bats-support bats-assert \
-  podman podman-compose podman-tui aardvark-dns catatonit
+  firefox git stow jq curl uv
 ```
-
-Containers run under rootless Podman, not Docker: membership in the `docker`
-group is root-equivalent. Podman has no daemon and no runit service; sway
-starts its API socket (§5).
-
-Packages that look optional and are not:
 
 | Package | Needed for |
 |---|---|
 | `linux-mainline` | the kernel actually booted; `base-system`'s `linux` meta stays on 6.18 as fallback |
 | `elogind` | seat, session, lid/power/idle/sleep. No seatd, no turnstile, no acpid |
 | `gnome-keyring` `libsecret` | 1Password's 2FA token surviving a lock |
+| `lf` | file dialogs (the termfilechooser portal opens lf) |
+| `wiremix` `bluetui` `impala` | the bar's audio, Bluetooth and Wi-Fi blocks open them on click |
 | `libspa-bluetooth` | BT headphones (else `br-connection-unknown`) |
 | `lsp-plugins-lv2` | speaker tuning filter chain (§17) |
 | `nss-mdns` | `.local` names resolving (printer) |
 | `ntfs-3g` | udisks2 mounting NTFS sticks |
 | `cronie` | snapper timeline snapshots (`/etc/cron.hourly/snapper`) |
 | `socklog-void` | any syslog at all; Void ships no logger |
-| `gcc` | nvim-treesitter compiling its parsers |
-| `ncurses-term` | the `tmux-256color` terminfo; without it tmux commands run inside tmux fail (`tt`'s popups come up empty) |
 | `libnotify` | `notify-send`, which batsignal uses to reach mako |
 | `fprintd` | fingerprint unlock in swaylock (§6) |
 | `gsettings-desktop-schemas` | the dark preference below; without it `gsettings` has nothing to set |
+
+Then the stack, a line each for the shell and tmux, files, git, the editor,
+containers and this repo's tests:
+
+```sh
+sudo xbps-install -S \
+  tmux ncurses-term lsof fzf starship bash-completion zoxide eza bat \
+  unzip unrar \
+  git-lfs github-cli lazygit delta \
+  neovim gcc fd ripgrep mise \
+  podman podman-compose podman-tui aardvark-dns catatonit \
+  bats bats-support bats-assert
+```
+
+| Package | Needed for |
+|---|---|
+| `ncurses-term` | the `tmux-256color` terminfo; without it tmux commands run inside tmux fail (`tt`'s popups come up empty) |
+| `lsof` | `tt archive` finding what still runs in a worktree |
+| `gcc` | nvim-treesitter compiling its parsers |
 | `aardvark-dns` | containers in a `podman compose` network reaching each other by name |
 | `catatonit` | `podman run --init`; podman's default `init_path` |
+
+Containers run under rootless Podman, not Docker: membership in the `docker`
+group is root-equivalent. Podman has no daemon and no runit service; sway
+starts its API socket (§5).
 
 ## 3. Services
 
@@ -301,7 +317,8 @@ ln -s CLAUDE.md AGENTS.md
 **What installs what:** xbps, unless one of these applies:
 
 - mise — language runtimes, so projects can pin a version, and dev tools xbps
-  lacks or ships too old.
+  lacks or ships too old. A project's runtimes and tools go in its own
+  `mise.toml`; the global config holds only the editor and the agents.
 - uv — Python versions and Python tools.
 - a language's own installer for its tools — coursier (Scala), raco (Racket).
 - a vendor installer — last resort, as for 1Password (§9).
