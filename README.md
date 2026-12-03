@@ -10,7 +10,7 @@ be typed as-is unless it says "machine-specific".
 x86_64 glibc, runit, dracut, GRUB/UEFI, btrfs + snapper, Sway, elogind, iwd,
 PipeWire. Hostname `t14`, user `maro`, locale `en_US.UTF-8`, TZ `Europe/Bratislava`.
 
-State reflected here was verified against the running system on 2026-10-26
+State reflected here was verified against the running system on 2026-12-03
 (`/etc` diffed against the shipped package files, `/var/service`, `xbps-query -m`).
 
 ---
@@ -138,7 +138,7 @@ Then everything else in one go (with §1.2, this is the complete `xbps-query -m`
 
 ```sh
 sudo xbps-install -S \
-  linux7.2 mesa-dri intel-video-accel \
+  linux-mainline mesa-dri intel-video-accel \
   dbus elogind polkit xfce-polkit gnome-keyring libsecret \
   sway swaylock swayidle fprintd foot fuzzel mako libnotify batsignal i3status-rust brightnessctl \
   nerd-fonts noto-fonts-emoji gsettings-desktop-schemas \
@@ -151,7 +151,7 @@ sudo xbps-install -S \
   git git-lfs github-cli mise uv neovim gcc starship bash-completion fzf fd ripgrep zoxide eza bat delta \
   lazygit tmux ncurses-term lf chafa poppler-utils firefox ffmpeg curl jq lsof stow unzip \
   bats bats-support bats-assert \
-  podman podman-compose podman-tui aardvark-dns
+  podman podman-compose podman-tui aardvark-dns catatonit
 ```
 
 Containers run under rootless Podman, not Docker: membership in the `docker`
@@ -162,7 +162,7 @@ Packages that look optional and are not:
 
 | Package | Needed for |
 |---|---|
-| `linux7.2` | the kernel actually booted; `base-system`'s `linux` meta stays on 6.18 as fallback |
+| `linux-mainline` | the kernel actually booted; `base-system`'s `linux` meta stays on 6.18 as fallback |
 | `elogind` | seat, session, lid/power/idle/sleep. No seatd, no turnstile, no acpid |
 | `gnome-keyring` `libsecret` | 1Password's 2FA token surviving a lock |
 | `libspa-bluetooth` | BT headphones (else `br-connection-unknown`) |
@@ -177,20 +177,7 @@ Packages that look optional and are not:
 | `fprintd` | fingerprint unlock in swaylock (§6) |
 | `gsettings-desktop-schemas` | the dark preference below; without it `gsettings` has nothing to set |
 | `aardvark-dns` | containers in a `podman compose` network reaching each other by name |
-
-**Font rendering.** fontconfig ships grayscale antialiasing with slight hinting,
-which is soft on a 1080p panel. Switch to RGB subpixel rendering and full
-hinting, then restart apps:
-
-```sh
-cd /etc/fonts/conf.d
-sudo rm 10-sub-pixel-none.conf 10-hinting-slight.conf
-sudo ln -s /usr/share/fontconfig/conf.avail/10-sub-pixel-rgb.conf .
-sudo ln -s /usr/share/fontconfig/conf.avail/10-hinting-full.conf .
-fc-cache -f
-```
-
-GTK4 apps ignore the subpixel setting and stay grayscale.
+| `catatonit` | `podman run --init`; podman's default `init_path` |
 
 ## 3. Services
 
@@ -254,7 +241,7 @@ What the packages provide, so you know what *not* to write by hand:
 | `fuzzel` | launcher lists only `~/.config/fuzzel/applications`, which is not in git |
 | `ssh` | `~/.ssh/config` only — never a key |
 | `gh` | `config.yml` only; `hosts.yml` holds the token and stays out |
-| `tmux` | prefix ctrl+space, vi copy mode, prefix+e picks text from the pane (extrakto). `tt`: a session per repo with an agent in `orch`, a window per task in its own worktree, archived and restored with it; `tt ui` puts its pickers (find, agents, archive, restore, session order) in one view, a tab each, prefix+f/a/X/T/S opening it on theirs; agents moves them between Claude Code and Codex and picks the model tt starts each on (`tt switch --model`) |
+| `tmux` | tmux config and `tt`, a session per repo and a window per task in its own worktree (`tt` with no arguments lists its commands) |
 | `xdg` | lowercase `~/downloads` and other user folders; file dialogs that open lf instead of a GTK window |
 | `claude` | `~/.claude/CLAUDE.md` only, Claude Code's global instructions (tt tasks) |
 | `codex` | `~/.codex/AGENTS.md`, the same instructions for Codex, and `hooks.json`, tt's agent state |
@@ -825,7 +812,6 @@ sudo sv restart polkitd      # only for polkit
 | `/etc/hostname` `/etc/rc.conf` `/etc/default/libc-locales` | §1.3 |
 | `/etc/conf.d/snapper` `/etc/snapper/configs/root` | `snapper create-config` + `set-config` (§1.3) |
 | `/var/service/*` | §2–3, §14–15, §18 |
-| `/etc/fonts/conf.d/10-sub-pixel-rgb.conf` `/etc/fonts/conf.d/10-hinting-full.conf` | §2 (symlinks) |
 | `/etc/elogind/logind.conf` `/etc/elogind/sleep.conf` `/etc/pam.d/swaylock` `/usr/local/bin/pam-authtok-empty` | §6 |
 | `/etc/default/grub` `/etc/dracut.conf.d/resume.conf` | §6 (UUID machine-specific) |
 | `/etc/iwd/main.conf` `/etc/dhcpcd.conf` `/etc/resolvconf.conf` | §7 |
