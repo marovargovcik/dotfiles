@@ -798,6 +798,7 @@ sysdrift | less
 ```sh
 sudo snapper -c root create --description "pre-update"
 sudo xbps-install -Su
+sysdrift merge               # updates XBPS left beside a file you edited (.new-*)
 sudo xbps-remove -o          # orphans
 sudo xbps-remove -O          # old packages in the cache
 sudo vkpurge list            # stale kernel files; vkpurge rm all

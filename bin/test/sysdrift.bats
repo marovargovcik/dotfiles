@@ -5,7 +5,7 @@
 source "$BATS_TEST_DIRNAME/helpers.bash"
 
 setup() {
-    isolate find comm sort diff readlink wc ln
+    isolate find comm sort diff readlink wc ln mv
     export SYSDRIFT_ROOT=$tmp/root
     stub id 'echo 0'
     # shellcheck disable=SC2016 # expanded by the stub
@@ -40,7 +40,7 @@ esac'
     mkdir -p "$SYSDRIFT_ROOT/opt/Mine"
     touch "$SYSDRIFT_ROOT/opt/Mine/app" "$SYSDRIFT_ROOT/usr/local/bin/mine"
     printf '%s\n' '# not in the repo' '^/opt/Mine/' '' '^/usr/local/bin/mine$' '^/etc/hosts$' >"$tmp/ignore"
-    run "$bin/sysdrift" "$tmp/ignore"
+    run "$bin/sysdrift" --ignore "$tmp/ignore"
     assert_output ""
 }
 
@@ -72,4 +72,39 @@ esac'
     touch "$SYSDRIFT_ROOT"/etc/{shadow,gshadow-,passwd-,ld.so.cache,ssl/certs/abc.0}
     run "$bin/sysdrift"
     assert_output ""
+}
+
+@test "an update left beside an edited file comes last, as a diff, with how to merge it" {
+    printf 'a\n' >"$SYSDRIFT_ROOT/etc/elogind/logind.conf"
+    printf 'b\n' >"$SYSDRIFT_ROOT/etc/elogind/logind.conf.new-1.2_1"
+    run "$bin/sysdrift"
+    assert_output "--- /etc/elogind/logind.conf
++++ /etc/elogind/logind.conf.new-1.2_1
+@@ -1 +1 @@
+-a
++b
+1 update(s) waiting beside a file you edited: sysdrift merge"
+}
+
+@test "merge: keep yours, take the update, or skip, one file at a time" {
+    for f in a b c; do
+        echo "$f mine" >"$SYSDRIFT_ROOT/etc/$f.conf"
+        echo "$f update" >"$SYSDRIFT_ROOT/etc/$f.conf.new-1.0_1"
+    done
+    run "$bin/sysdrift" merge <<<$'k\nt\ns'
+    assert_equal "$(cat "$SYSDRIFT_ROOT/etc/a.conf")" "a mine"
+    assert [ ! -e "$SYSDRIFT_ROOT/etc/a.conf.new-1.0_1" ]
+    assert_equal "$(cat "$SYSDRIFT_ROOT/etc/b.conf")" "b update"
+    assert [ ! -e "$SYSDRIFT_ROOT/etc/b.conf.new-1.0_1" ]
+    assert_equal "$(cat "$SYSDRIFT_ROOT/etc/c.conf")" "c mine"
+    assert [ -e "$SYSDRIFT_ROOT/etc/c.conf.new-1.0_1" ]
+}
+
+@test "merge: nvim compares the two, and the .new file goes once it exits cleanly" {
+    echo mine >"$SYSDRIFT_ROOT/etc/x.conf"
+    echo update >"$SYSDRIFT_ROOT/etc/x.conf.new-1.0_1"
+    logged nvim
+    run "$bin/sysdrift" merge <<<m
+    assert_equal "$(calls)" "nvim -d $SYSDRIFT_ROOT/etc/x.conf $SYSDRIFT_ROOT/etc/x.conf.new-1.0_1"
+    assert [ ! -e "$SYSDRIFT_ROOT/etc/x.conf.new-1.0_1" ]
 }

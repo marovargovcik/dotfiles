@@ -3,7 +3,12 @@
 # First every edit to a package's file in /etc, as a diff (xetcchanges, from
 # xtools); then each file under /etc, /usr/local and /opt that no package owns:
 # text in full, a link as its target, a vendor tree in /opt as one line.
-# Everything it prints should be in the README's key files.
+# Everything it prints should be in the README's key files. Last, the updates
+# XBPS left beside a file you edited (<file>.new-<version>), each as a diff.
+#
+#   sysdrift          the report
+#   sysdrift merge    each .new file in turn: merge it in nvim, keep yours, or
+#                     take the update
 #
 # ~/.config/sysdrift/ignore, outside the repo: what this machine has that the
 # repo leaves out, an extended regex per line matched against each path.
@@ -11,16 +16,40 @@
 # Runs itself as root, as some of /etc is readable only to root, handing over
 # the ignore file root's own home wouldn't have.
 
-[ "$(id -u)" = 0 ] || exec sudo "$0" "${XDG_CONFIG_HOME:-$HOME/.config}/sysdrift/ignore"
-ignore=${1:-}
+[ "$(id -u)" = 0 ] || exec sudo "$0" --ignore "${XDG_CONFIG_HOME:-$HOME/.config}/sysdrift/ignore" "$@"
+ignore=
+if [ "${1:-}" = --ignore ]; then
+    ignore=$2
+    shift 2
+fi
 
 root=${SYSDRIFT_ROOT:-}
+
+# news: the .new files XBPS left, oldest version first.
+news() {
+    find "$root/etc" -name '*.new-*_*' 2>/dev/null | sed "s|^$root||" | sort -V
+}
+
+if [ "${1:-}" = merge ]; then
+    # The list on fd 3: stdin stays the terminal, for the answers and nvim.
+    while read -r new <&3; do
+        file=${new%.new-*_*}
+        printf '%s: m merge in nvim, k keep yours, t take the update, s skip? ' "$file"
+        read -r answer
+        case $answer in
+        m) nvim -d "$root$file" "$root$new" && rm "$root$new" ;;
+        k) rm "$root$new" ;;
+        t) mv "$root$new" "$root$file" ;;
+        esac
+    done 3< <(news)
+    exit
+fi
 
 # What tools and the installer write, not people: certificates, caches, state,
 # backups of the account files, links font packages register, runit's single
 # user mode, cupsd's runtime state and the PPD lpadmin writes, and secrets
-# never printed.
-skip='^/etc/(ssl/certs/|ld\.so\.cache$|udev/hwdb\.bin$|\.pwd\.lock$|adjtime$|shells$|resolv\.conf|printcap$|cups/(.*\.O$|ppd/|printers\.conf$|subscriptions\.conf$)|runit/runsvdir/(current|previous|single/sulogin)$|(passwd|group|subuid|subgid)-$|g?shadow-?$|ssh/ssh_host_|fonts/conf\.d/)'
+# never printed. The .new files come in a section of their own.
+skip='\.new-[^/]*_[0-9]+$|^/etc/(ssl/certs/|ld\.so\.cache$|udev/hwdb\.bin$|\.pwd\.lock$|adjtime$|shells$|resolv\.conf|printcap$|cups/(.*\.O$|ppd/|printers\.conf$|subscriptions\.conf$)|runit/runsvdir/(current|previous|single/sulogin)$|(passwd|group|subuid|subgid)-$|g?shadow-?$|ssh/ssh_host_|fonts/conf\.d/)'
 
 if [ -r "$ignore" ]; then
     mine=$(grep -Ev '^(#|$)' "$ignore" | paste -sd'|')
@@ -70,3 +99,10 @@ comm -23 \
             ;;
         esac
     done
+
+pending=$(news)
+[ -n "$pending" ] || exit 0
+while read -r new; do
+    diff -u --label "${new%.new-*_*}" --label "$new" "$root${new%.new-*_*}" "$root$new"
+done <<<"$pending"
+echo "$(wc -l <<<"$pending") update(s) waiting beside a file you edited: sysdrift merge"
