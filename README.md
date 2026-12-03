@@ -149,7 +149,7 @@ sudo xbps-install -S \
   cups cups-filters cups-browsed avahi nss-mdns brother-brlaser \
   snapper-rollback grub-btrfs cronie chrony socklog-void tlp fwupd earlyoom \
   git git-lfs github-cli mise uv neovim gcc starship bash-completion fzf fd ripgrep zoxide eza bat delta \
-  lazygit tmux ncurses-term lf chafa poppler-utils firefox ffmpeg curl jq lsof stow unzip \
+  lazygit tmux ncurses-term lf chafa poppler-utils firefox ffmpeg curl jq lsof stow unzip unrar \
   bats bats-support bats-assert \
   podman podman-compose podman-tui aardvark-dns catatonit
 ```
