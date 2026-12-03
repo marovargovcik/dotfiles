@@ -150,7 +150,7 @@ sudo xbps-install -S \
   udisks2 ntfs-3g exfatprogs \
   cups cups-filters cups-browsed avahi nss-mdns brother-brlaser \
   snapper-rollback grub-btrfs cronie chrony socklog-void tlp fwupd earlyoom \
-  firefox git stow jq curl uv
+  firefox git stow jq curl uv xtools
 ```
 
 | Package | Needed for |
@@ -770,29 +770,18 @@ podman info --format '{{.Host.Security.Rootless}}'   # true
 ls $XDG_RUNTIME_DIR/podman/podman.sock
 ```
 
-Config drift check. `sudo xbps-pkgdb -a` (silent when clean) only checks
-non-config files; it never reports edited `conf_files`. To list every
-package-shipped file under `/etc` that differs from what the package installed:
+Config drift check. `sysdrift` (bin package, runs itself under sudo) prints
+every edit to a package's file in `/etc` as a diff, then each file under
+`/etc`, `/usr/local` and `/opt` that no package owns, in full. Everything it
+prints should be in the key files below, apart from what the install writes
+(`fstab`, the account files, `sudoers`, the agetty services) and cupsd's own
+state (`cups/printers.conf`, `cups/subscriptions.conf`). Anything else is
+undocumented drift. `sudo xbps-pkgdb -a` (silent when clean) checks the
+packages' other files.
 
 ```sh
-sudo python3 - <<'EOF'
-import plistlib, hashlib, glob, os
-for p in sorted(glob.glob('/var/db/xbps/.*-files.plist')):
-    pkg = os.path.basename(p)[1:-len('-files.plist')]
-    for cf in plistlib.load(open(p, 'rb')).get('conf_files', []):
-        try: got = hashlib.sha256(open(cf['file'], 'rb').read()).hexdigest()
-        except FileNotFoundError: print(pkg, cf['file'], 'MISSING'); continue
-        if got != cf.get('sha256'): print(pkg, cf['file'], 'MODIFIED')
-EOF
+sysdrift | less
 ```
-
-(Shipped content of any file: `xbps-query --cat=/etc/<file> <pkg>`.)
-Expected modified set, 20 files: `fstab group passwd subuid subgid sudoers`
-(install), `dhcpcd.conf`, `elogind/{logind,sleep}.conf`, `default/grub`,
-`default/libc-locales`, `resolvconf.conf`, `pam.d/{system-login,swaylock}`, `hostname`,
-`rc.conf`, `conf.d/snapper`, `snapper-rollback.conf`, and
-`cups/{printers,subscriptions}.conf` — those last two are cupsd's own runtime
-state, not hand edits. Anything else is undocumented drift.
 
 ## 20. Maintenance
 
@@ -826,9 +815,9 @@ sudo sv restart polkitd      # only for polkit
 | File | Owner of the truth |
 |---|---|
 | `/etc/fstab` | §1.2 (`xgenfstab`; subvol on every btrfs line) |
-| `/etc/hostname` `/etc/rc.conf` `/etc/default/libc-locales` | §1.3 |
+| `/etc/hostname` `/etc/rc.conf` `/etc/default/libc-locales` `/etc/localtime` | §1.3 |
 | `/etc/conf.d/snapper` `/etc/snapper/configs/root` | `snapper create-config` + `set-config` (§1.3) |
-| `/var/service/*` | §2–3, §14–15, §18 |
+| `/etc/runit/runsvdir/default/*` (`/var/service`) | §2–3, §14–15, §18 |
 | `/etc/elogind/logind.conf` `/etc/elogind/sleep.conf` `/etc/pam.d/swaylock` `/usr/local/bin/pam-authtok-empty` | §6 |
 | `/etc/default/grub` `/etc/dracut.conf.d/resume.conf` | §6 (UUID machine-specific) |
 | `/etc/iwd/main.conf` `/etc/dhcpcd.conf` `/etc/resolvconf.conf` | §7 |

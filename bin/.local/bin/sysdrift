@@ -1,0 +1,58 @@
+#!/bin/bash
+# sysdrift: what this machine holds outside packages and stow, with contents.
+# First every edit to a package's file in /etc, as a diff (xetcchanges, from
+# xtools); then each file under /etc, /usr/local and /opt that no package owns:
+# text in full, a link as its target, a vendor tree in /opt as one line.
+# Everything it prints should be in the README's key files.
+#
+# Runs itself as root: some of /etc is readable only to root.
+
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+root=${SYSDRIFT_ROOT:-}
+
+# What tools and the installer write, not people: certificates, caches, state,
+# backups of the account files, links font packages register, runit's single
+# user mode, and secrets never printed.
+skip='^/etc/(ssl/certs/|ld\.so\.cache$|udev/hwdb\.bin$|\.pwd\.lock$|adjtime$|shells$|resolv\.conf|printcap$|cups/.*\.O$|runit/runsvdir/(current|previous|single/sulogin)$|(passwd|group|subuid|subgid)-$|g?shadow-?$|ssh/ssh_host_|fonts/conf\.d/)'
+
+# owned: every path a package installed under the roots, and the links
+# xbps-alternatives made (a bare name lives next to its target).
+owned() {
+    local dir
+    for dir in /etc /usr/local /opt; do
+        xbps-query -o "$dir/*"
+    done | sed -E 's/^[^:]*: //; s/ \([^)]*\)$//; s/ -> .*$//'
+    xbps-alternatives -l | sed -n 's/^  - //p' | awk -F: '{
+        if ($1 ~ /^\//) print $1
+        else { dir = $2; sub("/[^/]*$", "", dir); print dir "/" $1 }
+    }'
+}
+
+xetcchanges "$root/etc/*"
+
+comm -23 \
+    <(find "$root/etc" "$root/usr/local" "$root/opt" -mindepth 1 \( -type f -o -type l \) 2>/dev/null |
+        sed "s|^$root||" | LC_ALL=C sort) \
+    <(owned | LC_ALL=C sort -u) |
+    grep -Ev "$skip" |
+    while read -r file; do
+        case $file in
+        /opt/*/*)
+            tree=${file#/opt/}
+            tree=/opt/${tree%%/*}
+            [ "$tree" = "${last:-}" ] && continue
+            last=$tree
+            echo "$tree: $(find "$root$tree" -type f | wc -l) files, no package"
+            ;;
+        *)
+            if [ -L "$root$file" ]; then
+                echo "$file -> $(readlink "$root$file")"
+            elif grep -Iq . "$root$file" || [ ! -s "$root$file" ]; then
+                diff -u --label /dev/null --label "$file" /dev/null "$root$file"
+            else
+                echo "$file: binary, $(wc -c <"$root$file") bytes"
+            fi
+            ;;
+        esac
+    done
