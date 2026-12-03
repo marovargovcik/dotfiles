@@ -128,14 +128,14 @@ bindsym --locked XF86AudioMicMute exec wpctl set-mute @DEFAULT_AUDIO_SOURCE@ tog
 bindsym --locked XF86MonBrightnessDown exec brightnessctl set 5%-
 bindsym --locked XF86MonBrightnessUp exec brightnessctl set 5%+
 bindsym Print exec screenshot
-bindsym $mod+c exec clipman pick --tool=CUSTOM --tool-args="fuzzel -d"
+bindsym $mod+c exec clip-menu
 
 # The session bus starts before sway; services it launches (desktop portal, screen sharing) need the display.
 exec dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP SWAYSOCK
 exec pipewire
 # Secret service for 1Password; also needs the PAM lines (README §8) and dbus-run-session.
 exec gnome-keyring-daemon --start --daemonize --components=secrets
-exec wl-paste -t text --watch clipman store
+exec wl-paste --watch cliphist store
 exec /usr/libexec/xfce-polkit
 exec mako
 # Warns at 15% and 5%, hibernates at 2%; nothing else acts on a low battery while the machine is in use.

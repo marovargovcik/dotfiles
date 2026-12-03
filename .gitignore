@@ -9,6 +9,7 @@ bin/**
 !bin/.local/bin/caffeine-agents
 !bin/.local/bin/caffeine-menu
 !bin/.local/bin/caffeine-status
+!bin/.local/bin/clip-menu
 !bin/.local/bin/power-menu
 !bin/.local/bin/screenshot
 !bin/.local/bin/start-statusbar

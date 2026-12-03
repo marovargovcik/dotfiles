@@ -143,7 +143,7 @@ sudo xbps-install -S \
   dbus elogind polkit xfce-polkit gnome-keyring libsecret \
   sway swaylock swayidle fprintd foot fuzzel mako libnotify batsignal i3status-rust brightnessctl \
   nerd-fonts noto-fonts-emoji gsettings-desktop-schemas \
-  grim slurp clipman xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-termfilechooser xdg-utils \
+  grim slurp cliphist xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-termfilechooser xdg-utils \
   lf chafa poppler-utils \
   pipewire wireplumber wiremix bluez bluetui libspa-bluetooth lsp-plugins-lv2 \
   iwd impala openresolv wireguard-tools \
