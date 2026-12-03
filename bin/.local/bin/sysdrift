@@ -5,16 +5,28 @@
 # text in full, a link as its target, a vendor tree in /opt as one line.
 # Everything it prints should be in the README's key files.
 #
-# Runs itself as root: some of /etc is readable only to root.
+# ~/.config/sysdrift/ignore, outside the repo: what this machine has that the
+# repo leaves out, an extended regex per line matched against each path.
+#
+# Runs itself as root, as some of /etc is readable only to root, handing over
+# the ignore file root's own home wouldn't have.
 
-[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+[ "$(id -u)" = 0 ] || exec sudo "$0" "${XDG_CONFIG_HOME:-$HOME/.config}/sysdrift/ignore"
+ignore=${1:-}
 
 root=${SYSDRIFT_ROOT:-}
 
 # What tools and the installer write, not people: certificates, caches, state,
 # backups of the account files, links font packages register, runit's single
-# user mode, and secrets never printed.
-skip='^/etc/(ssl/certs/|ld\.so\.cache$|udev/hwdb\.bin$|\.pwd\.lock$|adjtime$|shells$|resolv\.conf|printcap$|cups/.*\.O$|runit/runsvdir/(current|previous|single/sulogin)$|(passwd|group|subuid|subgid)-$|g?shadow-?$|ssh/ssh_host_|fonts/conf\.d/)'
+# user mode, cupsd's runtime state and the PPD lpadmin writes, and secrets
+# never printed.
+skip='^/etc/(ssl/certs/|ld\.so\.cache$|udev/hwdb\.bin$|\.pwd\.lock$|adjtime$|shells$|resolv\.conf|printcap$|cups/(.*\.O$|ppd/|printers\.conf$|subscriptions\.conf$)|runit/runsvdir/(current|previous|single/sulogin)$|(passwd|group|subuid|subgid)-$|g?shadow-?$|ssh/ssh_host_|fonts/conf\.d/)'
+
+if [ -r "$ignore" ]; then
+    mine=$(grep -Ev '^(#|$)' "$ignore" | paste -sd'|')
+    [ -n "$mine" ] && skip="$skip|$mine"
+fi
+export skip
 
 # owned: every path a package installed under the roots, and the links
 # xbps-alternatives made (a bare name lives next to its target).
@@ -29,8 +41,9 @@ owned() {
     }'
 }
 
-# No argument: xetcchanges expands its own unquoted, which globs.
-xetcchanges
+# No argument: xetcchanges expands its own unquoted, which globs. Each file's
+# diff starts "--- <pkg>/<path>".
+xetcchanges | awk '/^--- / { path = $2; sub("^[^/]*", "", path); drop = path ~ ENVIRON["skip"] } !drop'
 
 comm -23 \
     <(find "$root/etc" "$root/usr/local" "$root/opt" -mindepth 1 \( -type f -o -type l \) 2>/dev/null |

@@ -232,6 +232,14 @@ Rootless Podman needs subordinate IDs. `useradd` (§1.3) writes them; if
 sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 maro
 ```
 
+Rootless containers publish ports from 80 up, so a reverse proxy can take `:80`
+(**`/etc/sysctl.d/50-podman.conf`**):
+
+```sh
+echo net.ipv4.ip_unprivileged_port_start=80 | sudo tee /etc/sysctl.d/50-podman.conf
+sudo sysctl --system
+```
+
 ## 5. Dotfiles (stow)
 
 ```sh
@@ -774,9 +782,9 @@ Config drift check. `sysdrift` (bin package, runs itself under sudo) prints
 every edit to a package's file in `/etc` as a diff, then each file under
 `/etc`, `/usr/local` and `/opt` that no package owns, in full. Everything it
 prints should be in the key files below, apart from what the install writes
-(`fstab`, the account files, `sudoers`, the agetty services) and cupsd's own
-state (`cups/printers.conf`, `cups/subscriptions.conf`). Anything else is
-undocumented drift. `sudo xbps-pkgdb -a` (silent when clean) checks the
+(`fstab`, the account files, `sudoers`, the agetty services). Anything else is
+undocumented drift, or belongs in `~/.config/sysdrift/ignore` (not in git): a
+regex per line for what this machine keeps out of the repo. `sudo xbps-pkgdb -a` (silent when clean) checks the
 packages' other files.
 
 ```sh
@@ -818,6 +826,7 @@ sudo sv restart polkitd      # only for polkit
 | `/etc/hostname` `/etc/rc.conf` `/etc/default/libc-locales` `/etc/localtime` | §1.3 |
 | `/etc/conf.d/snapper` `/etc/snapper/configs/root` | `snapper create-config` + `set-config` (§1.3) |
 | `/etc/runit/runsvdir/default/*` (`/var/service`) | §2–3, §14–15, §18 |
+| `/etc/sysctl.d/50-podman.conf` | §4 |
 | `/etc/elogind/logind.conf` `/etc/elogind/sleep.conf` `/etc/pam.d/swaylock` `/usr/local/bin/pam-authtok-empty` | §6 |
 | `/etc/default/grub` `/etc/dracut.conf.d/resume.conf` | §6 (UUID machine-specific) |
 | `/etc/iwd/main.conf` `/etc/dhcpcd.conf` `/etc/resolvconf.conf` | §7 |

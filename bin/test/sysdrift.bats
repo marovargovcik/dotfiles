@@ -8,7 +8,8 @@ setup() {
     isolate find comm sort diff readlink wc ln
     export SYSDRIFT_ROOT=$tmp/root
     stub id 'echo 0'
-    logged xetcchanges
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub xetcchanges 'echo xetcchanges "$@" >>"'"$tmp"'/calls"; cat "'"$tmp"'/diffs" 2>/dev/null'
     # shellcheck disable=SC2016 # expanded by the stub
     stub xbps-query 'case $2 in
 "/etc/*") echo "elogind-255_1: /etc/elogind/logind.conf (configuration file)"
@@ -23,6 +24,24 @@ esac'
     run "$bin/sysdrift"
     assert_success
     assert_equal "$(calls)" "xetcchanges"
+}
+
+@test "a skipped file's diff goes, the next file's stays" {
+    printf '%s\n' '--- cups-2.4_1/etc/cups/printers.conf' '+++ /etc/cups/printers.conf' '+<Printer x>' \
+        '--- base-files-1_1/etc/fstab' '+++ /etc/fstab' '+tmpfs /tmp' >"$tmp/diffs"
+    run "$bin/sysdrift"
+    assert_output "--- base-files-1_1/etc/fstab
++++ /etc/fstab
++tmpfs /tmp"
+}
+
+@test "what the ignore file names is skipped, in the diffs too" {
+    printf '%s\n' '--- base-files-1_1/etc/hosts' '+++ /etc/hosts' '+127.0.0.1 x' >"$tmp/diffs"
+    mkdir -p "$SYSDRIFT_ROOT/opt/Mine"
+    touch "$SYSDRIFT_ROOT/opt/Mine/app" "$SYSDRIFT_ROOT/usr/local/bin/mine"
+    printf '%s\n' '# not in the repo' '^/opt/Mine/' '' '^/usr/local/bin/mine$' '^/etc/hosts$' >"$tmp/ignore"
+    run "$bin/sysdrift" "$tmp/ignore"
+    assert_output ""
 }
 
 @test "a file no package owns comes in full; owned ones don't come at all" {
