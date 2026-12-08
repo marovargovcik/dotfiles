@@ -5,3 +5,5 @@ flushs = "flushs"
 hda = "hda"
 # sed's branch command in `N;ba`.
 ba = "ba"
+# catppuccin's colour options, @thm_<colour>.
+thm = "thm"
