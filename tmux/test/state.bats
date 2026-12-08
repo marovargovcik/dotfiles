@@ -152,10 +152,10 @@ hook() { TMUX_PANE=$pane "$tt" state "$1" ${3:+"$3"} <<<"$2"; }
     eventually notified 3
     sleep 0.3
     run cat "$tmp/notified"
-    assert_line --index 0 "--id-fd=3|-a|tt|-u|normal|-A|default=Go|app/task: done|Fixed the login"
+    assert_line --index 0 "--id-fd=3|-a|tt|-u|normal|-A|default=Go|app: task — ✓ done|Fixed the login"
     # Each replaces the pane's one before.
-    assert_line --index 1 "--id-fd=3|-a|tt|-u|critical|-r|42|-A|default=Go|app/task: asks you|Go ahead?"
-    assert_line --index 2 "--id-fd=3|-a|tt|-u|critical|-r|42|-A|default=Go|app/task: waiting on you|wants to use Bash"
+    assert_line --index 1 "--id-fd=3|-a|tt|-u|critical|-r|42|-A|default=Go|app: task — ? asks you|Go ahead?"
+    assert_line --index 2 "--id-fd=3|-a|tt|-u|critical|-r|42|-A|default=Go|app: task — ⚠ waiting on you|wants to use Bash"
     assert_equal "${#lines[@]}" 3
 }
 
