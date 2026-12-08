@@ -166,7 +166,7 @@ sudo xbps-install -S \
 | `ntfs-3g` | udisks2 mounting NTFS sticks |
 | `cronie` | snapper timeline snapshots (`/etc/cron.hourly/snapper`) |
 | `socklog-void` | any syslog at all; Void ships no logger |
-| `libnotify` | `notify-send`, which batsignal uses to reach mako |
+| `libnotify` | `notify-send`, which batsignal and tt's agent notifications use to reach mako |
 | `fprintd` | fingerprint unlock in swaylock (§6) |
 | `gsettings-desktop-schemas` | the dark preference below; without it `gsettings` has nothing to set |
 
@@ -301,8 +301,8 @@ gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 f=~/.claude/settings.json; mkdir -p ~/.claude; [ -s "$f" ] || echo '{}' > "$f"
 jq '. + {theme: "dark", editorMode: "vim", disableAgentView: true}' "$f" > "$f.new" && mv "$f.new" "$f"
 
-# tt's agent state (what tt send, tt ui, the status line and caffeine-agents
-# read): Claude Code's hooks tag the tmux pane they run in
+# tt's agent state (what tt send, tt ui, the status line, its notifications
+# and caffeine-agents read): Claude Code's hooks tag the tmux pane they run in
 jq 'reduce (["SessionStart", null, "start"], ["UserPromptSubmit", null, "working"],
         ["PostToolUse", null, "working"], ["PermissionRequest", null, "blocked"],
         ["PreToolUse", "AskUserQuestion", "blocked"], ["Notification", "elicitation_dialog", "blocked"],

@@ -101,6 +101,42 @@ teardown() {
     assert [ -e "$path/target/stuck/file" ]
 }
 
+@test "several tasks go side by side, each logged, and its line printed whole" {
+    "$tt" new other </dev/null
+    other=$TT_WORKTREES/app/other
+    run "$tt" archive "$window" "$(window_of "$other")"
+    assert_success
+    assert_line --regexp '^\[1/2\]  \(nux-12-login\): archived in [0-9]+s$'
+    assert_line --regexp '^\[2/2\]  \(other\): archived in [0-9]+s$'
+    assert [ ! -e "$path" ]
+    assert [ ! -e "$other" ]
+    assert_equal "$(cut -f3 "$XDG_STATE_HOME/tt/archive.tsv" | sort | tr '\n' ' ')" "nux-12-login other "
+}
+
+@test "one task that stays fails the archive, and leaves the others' lines in the log" {
+    "$tt" new other </dev/null
+    "$tt" new third </dev/null
+    other=$TT_WORKTREES/app/other
+    git -C "$tmp/app" worktree lock "$other"
+    run "$tt" archive "$window" "$(window_of "$other")" "$(window_of "$TT_WORKTREES/app/third")"
+    assert_failure
+    assert_line "[2/3]  (other): not archived"
+    assert [ -e "$other" ]
+    assert [ ! -e "$path" ]
+    assert_equal "$(cut -f3 "$XDG_STATE_HOME/tt/archive.tsv" | sort | tr '\n' ' ')" "nux-12-login third "
+}
+
+@test "run from inside a worktree being archived, every task still goes" {
+    "$tt" new other </dev/null
+    other=$TT_WORKTREES/app/other
+    cd "$path"
+    run "$tt" archive "$window" "$(window_of "$other")"
+    cd "$tmp"
+    assert_success
+    assert [ ! -e "$path" ]
+    assert [ ! -e "$other" ]
+}
+
 @test "on a detached HEAD, the log keeps the commit" {
     git -C "$path" checkout -q --detach
     run "$tt" archive "$window"
@@ -125,13 +161,18 @@ teardown() {
     assert_output "$window$(printf '\t')app          Fix the login                      nux-12-login                 1 ahead · not pushed"
 }
 
-@test "a task's statuses: uncommitted files, a PR, nothing done" {
+@test "a task's statuses: uncommitted files, its PR from the window's tag, nothing done" {
     touch "$path/a" "$path/b"
-    stub gh 'echo MERGED'
+    tmux set -w -t "$window" @tt_pr '12 merged pass -'
     run "$tt" _ui-rows archive --status
     assert_output --partial "nux-12-login                 2 uncommitted · pr merged"
     rm "$path/a" "$path/b"
-    stub gh 'exit 1'
+    git -C "$path" commit -q --allow-empty -m work
+    tmux set -w -t "$window" @tt_pr '12 draft - -'
+    run "$tt" _ui-rows archive --status
+    assert_output --partial "nux-12-login                 pr draft · 1 ahead · not pushed"
+    git -C "$path" reset -q --hard main
+    tmux set -wu -t "$window" @tt_pr
     run "$tt" _ui-rows archive --status
     assert_output --partial "nux-12-login                 untouched"
 }

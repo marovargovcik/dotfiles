@@ -30,6 +30,14 @@ setup_tt() {
     stub_claude
     stub_codex
     stub gh 'exit 1'
+    # Notifications go to $tmp/notified, a line each, their arguments between |, each with id 42; a click's window
+    # focus to $tmp/swaymsg.log, sway's one window being the process in $tmp/sway.pid. Never the real ones: a run
+    # would leave notifications on the screen.
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub notify-send 'IFS="|"; echo "$*" >>"'"$tmp"'/notified"; [[ $1 != --id-fd=3 ]] || echo 42 >&3'
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub swaymsg 'echo "$*" >>"'"$tmp"'/swaymsg.log"
+[ "$*" != "-t get_tree" ] || printf "{\"nodes\": [{\"pid\": %s}]}\n" "$(cat "'"$tmp"'/sway.pid" 2>/dev/null || echo 0)"'
     stub_fzf
     start_tmux
 }

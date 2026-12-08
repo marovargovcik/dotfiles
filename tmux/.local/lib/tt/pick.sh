@@ -11,9 +11,10 @@ source "${BASH_SOURCE[0]%/*}/order.sh"
 # pick_rows: find's rows, like the tree: a session, then each window, then each pane, but only for windows split
 # into several (a one-pane window is its pane), sessions in tt order's order. Each row starts with its tmux id
 # ($ session, @ window, % pane), then the agent's state as an icon (a session or window takes the most urgent under
-# it: ⚠ blocked, ✓ done and not looked at, … working, a dim ✓ done and seen). A session row is its name in bold and a
-# rule; windows and panes hang under it as a tree (├─ └─). Window rows show their active pane: the role
-# (◆ orchestrator, or task), the agent's state (or the program), and Claude's conversation title (or the directory).
+# it: ⚠ blocked, ? asking and not looked at, ✓ done and not looked at, … working, a dim ? or ✓ once seen). A session
+# row is its name in bold and a rule; windows and panes hang under it as a tree (├─ └─). Window rows show their active
+# pane: the role (◆ orchestrator, or task), the agent's state and how long it's been in it (or the program), the task's
+# pull request as the last refresh found it (pr.sh), and Claude's conversation title (or the directory).
 # Columns fit their widest value. Each window and pane row ends with session:window[.pane] dimmed, so typing a
 # session name also finds what's under it (fzf can't search hidden fields). A session's row, and a split window's,
 # end with what's under them, out of sight past the right edge, a field per row: a search keeps the rows above what
@@ -23,10 +24,10 @@ pick_rows() {
     format=$(formats '#{session_id}' '#{session_name}' '#{session_windows}' \
         '#{window_id}' '#{window_index}' '#{window_name}' '#{window_panes}' "$role" \
         '#{pane_id}' '#{pane_index}' '#{pane_active}' "#{=8:$doing}" "$title" '#{b:pane_current_path}' \
-        "$live_state" '#{@agent_seen}')
+        "$live_state" '#{@agent_seen}' "#{?$live,#{@agent_since},}" '#{@tt_pr}')
     # tt ui's session is left out.
     tmux list-panes -a -f "#{!=:#{session_name},$ui_session}" -F "$format" | in_session_order |
-        LC_ALL=C awk -F'\t' -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
+        LC_ALL=C awk -F'\t' -v now="$(date +%s)" -f "${BASH_SOURCE[0]%/*}/pick-rows.awk"
 }
 
 # pick_nth <first>: --nth for find's rows, each field from the first matched apart, so a query can't match across

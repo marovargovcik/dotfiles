@@ -16,6 +16,9 @@ teardown() {
     teardown_tt
 }
 
+# notified <n>: whether there were n notifications.
+notified() { [ "$(wc -l <"$tmp/notified")" -eq "$1" ]; }
+
 # hook <state> <json> [agent]: tt state as the agent's hook in the task's pane runs it.
 hook() { TMUX_PANE=$pane "$tt" state "$1" ${3:+"$3"} <<<"$2"; }
 
@@ -89,7 +92,109 @@ hook() { TMUX_PANE=$pane "$tt" state "$1" ${3:+"$3"} <<<"$2"; }
 @test "an unknown state is refused" {
     run hook sleeping '{"session_id": ""}'
     assert_failure
-    assert_output "tt: state is start, working, done, blocked or clear"
+    assert_output "tt: state is start, working, done, asking, blocked or clear"
+}
+
+@test "a turn that ends in a question is asking, not done" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    hook "done" '{"session_id": "s1", "last_assistant_message": "Ticket: Fix the login.\n\nShould I go ahead?\n"}'
+    assert_equal "$(tag "$pane" @agent_state)" asking
+}
+
+@test "a question in markdown counts too; one earlier in the text doesn't" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    hook "done" '{"session_id": "s1", "last_assistant_message": "Here it is.\n**Go ahead?**"}'
+    assert_equal "$(tag "$pane" @agent_state)" asking
+    hook working '{"session_id": "s1"}'
+    hook "done" '{"session_id": "s1", "last_assistant_message": "Why did it fail? A typo.\nFixed it."}'
+    assert_equal "$(tag "$pane" @agent_state)" "done"
+}
+
+@test "without last_assistant_message, the question is read from the end of the transcript" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    {
+        echo '{"type": "assistant", "message": {"content": [{"type": "text", "text": "Done?"}]}}'
+        echo '{"type": "user", "message": {"content": "go on"}}'
+        echo '{"type": "assistant", "message": {"content": [{"type": "text", "text": "Title: Fix it."}, {"type": "text", "text": "Shall I start?"}]}}'
+        echo '{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}'
+        printf '{"type": "system", "trunc'
+    } >"$tmp/transcript.jsonl"
+    hook "done" '{"session_id": "s1", "transcript_path": "'"$tmp/transcript.jsonl"'"}'
+    assert_equal "$(tag "$pane" @agent_state)" asking
+}
+
+@test "Codex's question counts too" {
+    hook start '{"session_id": "x1", "source": "startup"}' codex
+    hook "done" '{"session_id": "x1", "last_assistant_message": "Want me to open the PR?"}' codex
+    assert_equal "$(tag "$pane" @agent_state)" asking
+}
+
+@test "a state change records when it began" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    hook working '{"session_id": "s1"}'
+    since=$(tag "$pane" @agent_since)
+    assert [ $(($(date +%s) - since)) -le 2 ]
+    hook clear '{"session_id": "s1"}'
+    assert_equal "$(tag "$pane" @agent_since)" ""
+}
+
+@test "an agent nobody looks at notifies when it's done, asks or is blocked; once per state, and not for working" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    hook working '{"session_id": "s1"}'
+    hook "done" '{"session_id": "s1", "last_assistant_message": "## Fixed the login\n\nTests pass."}'
+    eventually notified 1
+    hook "done" '{"session_id": "s1", "last_assistant_message": "Again."}'
+    hook working '{"session_id": "s1"}'
+    hook "done" '{"session_id": "s1", "last_assistant_message": "Ticket: [NUX-1] Fix it\nGo ahead?"}'
+    eventually notified 2
+    hook working '{"session_id": "s1"}'
+    hook blocked '{"session_id": "s1", "tool_name": "Bash"}'
+    eventually notified 3
+    sleep 0.3
+    run cat "$tmp/notified"
+    assert_line --index 0 "--id-fd=3|-a|tt|-u|normal|-A|default=Go|app: task — ✓ done|Fixed the login"
+    # Each replaces the pane's one before.
+    assert_line --index 1 "--id-fd=3|-a|tt|-u|critical|-r|42|-A|default=Go|app: task — ? asks you|Go ahead?"
+    assert_line --index 2 "--id-fd=3|-a|tt|-u|critical|-r|42|-A|default=Go|app: task — ⚠ waiting on you|wants to use Bash"
+    assert_equal "${#lines[@]}" 3
+}
+
+@test "a pane's notification goes once the pane is seen" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub makoctl 'echo "$*" >>"'"$tmp"'/makoctl.log"'
+    hook "done" '{"session_id": "s1", "last_assistant_message": "Fixed it."}'
+    eventually test -s "$XDG_RUNTIME_DIR/tt-alerts/${pane#%}"
+    "$tt" _unalert "$pane"
+    assert_equal "$(cat "$tmp/makoctl.log")" "dismiss -n 42"
+    "$tt" _unalert "$pane"
+    assert_equal "$(wc -l <"$tmp/makoctl.log")" 1
+}
+
+@test "a click on a notification goes to the pane" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub notify-send 'echo default'
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub tt 'echo "$*" >>"'"$tmp"'/tt.log"'
+    TMUX_PANE=$pane src=$tmp/bin/tt bash -c 'source "$1/../lib/tt/alert.sh"; alert "done" "Fixed it."' _ \
+        "${tt%/*}"
+    eventually grep -qxF "_goto $pane" "$tmp/tt.log"
+}
+
+@test "the click's goto: the client used last shows the pane, and sway focuses the terminal it runs in" {
+    hook start '{"session_id": "s1", "source": "startup"}'
+    # The client is a process in the terminal sway knows, as tmux runs in a shell in foot.
+    sleep 30 &
+    client=$!
+    echo $$ >"$tmp/sway.pid"
+    # shellcheck disable=SC2016 # expanded by the stub
+    stub tmux 'echo "$*" >>"'"$tmp"'/tmux.log"; case "$1" in list-clients) printf "5\tidle\t1\n9\tlast\t'"$client"'\n" ;; esac'
+    run "$tt" _goto "$pane"
+    kill "$client"
+    assert_success
+    grep -qF "switch-client -c last -t $pane ; select-window -t $pane ; select-pane -t $pane" "$tmp/tmux.log"
+    grep -qxF "[pid=$$] focus" "$tmp/swaymsg.log"
 }
 
 @test "outside tmux nothing is tagged" {
@@ -109,14 +214,16 @@ hook() { TMUX_PANE=$pane "$tt" state "$1" ${3:+"$3"} <<<"$2"; }
     assert [ ! -e "$XDG_RUNTIME_DIR/agents/$(cat "$tmp/pid")" ]
 }
 
-@test "count: blocked agents, and finished ones nobody looked at" {
+@test "count: blocked agents, and asking and finished ones nobody looked at" {
     hook start '{"session_id": "s1", "source": "startup"}'
     hook blocked '{"session_id": "s1"}'
     second=$(tmux split-window -d -P -F '#{pane_id}' -t "$pane" claude)
     agent_in "$second" "done"
+    third=$(tmux split-window -d -P -F '#{pane_id}' -t "$pane" claude)
+    agent_in "$third" asking
     run "$tt" count
-    assert_output "⚠1 ✓1 "
-    tmux set -p -t "$second" @agent_seen 1
+    assert_output "⚠1 ?1 ✓1 "
+    tmux set -p -t "$second" @agent_seen 1 \; set -p -t "$third" @agent_seen 1
     run "$tt" count
     assert_output "⚠1 "
 }

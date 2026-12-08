@@ -24,7 +24,8 @@
 #   tt read <pane> [lines]             what the pane shows, plus its scrollback
 #   tt order [<session> <up|down>]     the order tt ui's find lists sessions in (saved by name, the rest after in
 #                                      tmux's order), or moves a session in it
-#   tt count                           blocked agents and finished ones not looked at yet, as a status-line counter
+#   tt count                           blocked agents, and asking and finished ones not looked at yet, as a
+#                                      status-line counter; refreshes the pull requests when over a minute old
 #   tt orch [session [window]]         goes to the session's next orchestrator window after window
 #   tt orch new [dir [client]]         another orchestrator window in the repo's main checkout, the agent in it
 #   tt switch [--force] [--model <model>] [claude|codex] [pane...]
@@ -33,16 +34,19 @@
 #                                      one stays without --force. --model: what tt starts that agent on from now on
 #                                      (codex: gpt-6.2-sol unless set; default resets). With no agent: the one new
 #                                      panes start, and its model
-#   tt state <start|working|done|blocked|clear> [claude|codex]
+#   tt state <start|working|done|asking|blocked|clear> [claude|codex]
 #                                      agent hook: tags $TMUX_PANE with the agent's state (hook JSON on stdin),
-#                                      and records it in $XDG_RUNTIME_DIR/agents/<pid>, in tmux or not
+#                                      and records it in $XDG_RUNTIME_DIR/agents/<pid>, in tmux or not; an
+#                                      agent out of sight that turns blocked, asking or done sends a desktop
+#                                      notification (notify-send), which goes to its pane when clicked
 #
 # Claude Code's hooks for state (in ~/.claude/settings.json, see the README):
 #   start    SessionStart
 #   working  UserPromptSubmit, PostToolUse (back from blocked once a prompt is answered)
 #   blocked  PermissionRequest (Notification's permission_prompt comes ~6s late),
 #            PreToolUse on AskUserQuestion, Notification's elicitation_dialog
-#   done     Stop. Not SubagentStop: subagents run inside the session's turn.
+#   done     Stop. Not SubagentStop: subagents run inside the session's turn. asking instead when what the agent
+#            said last ends in a question: tt state done tells them apart.
 #   clear    SessionEnd
 # Codex's, in ~/.codex/hooks.json, are the same events, all but the blocked ones: PermissionRequest only.
 #
@@ -50,7 +54,8 @@
 #   session  @kind agent, @repo <main checkout>   the rest of tmux stays plain tmux
 #   window   @role orchestrator                   "orch", in the main checkout; any number of them
 #   window   @task <branch>, @task_path <path>    a task
-#   pane     @agent, @agent_state, @agent_seen, @agent_session   set by the agent's hooks
+#   window   @tt_pr, @tt_pr_tab                   the task's pull request, set by the refresh (pr.sh)
+#   pane     @agent, @agent_state, @agent_seen, @agent_session, @agent_since   set by the agent's hooks
 #            @agent_session_<agent>, @agent_transcript_<agent>   each agent's own, for tt switch to come back to
 #            @agent_switched                                     when tt switch last moved it
 #
@@ -85,6 +90,10 @@ source "$lib/state.sh"
 source "$lib/switch.sh"
 # shellcheck source=../lib/tt/ui.sh
 source "$lib/ui.sh"
+# shellcheck source=../lib/tt/alert.sh
+source "$lib/alert.sh"
+# shellcheck source=../lib/tt/pr.sh
+source "$lib/pr.sh"
 
 # Every fzf list here reads top-down from the prompt, like the tree; options
 # already in FZF_DEFAULT_OPTS come later and win.
@@ -104,6 +113,9 @@ _preview) preview "$2" ;;
 _kill) kill_target "$2" "$3" ;;
 _pr) open_pr "$2" ;;
 _notify) notify ;;
+_goto) goto "$2" ;;
+_unalert) unalert "$2" ;;
+_prs) prs_refresh ;;
 order) order_cmd "${@:2}" ;;
 orch)
     case ${2:-} in
@@ -129,7 +141,7 @@ _ui-archive) ui_archive "${@:2}" ;;
 _ui-restore) ui_restore "$2" ;;
 _ui-key) ui_key "${@:2}" ;;
 *)
-    sed -n '5,38s/^# \{0,1\}//p' "$0" >&2
+    sed -n '5,41s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac

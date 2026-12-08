@@ -22,6 +22,8 @@ source "${BASH_SOURCE[0]%/*}/pick.sh"
 source "${BASH_SOURCE[0]%/*}/archive.sh"
 # shellcheck source=switch.sh
 source "${BASH_SOURCE[0]%/*}/switch.sh"
+# shellcheck source=pr.sh
+source "${BASH_SOURCE[0]%/*}/pr.sh"
 
 ui_tabs=(find agents archive restore order)
 # fzf listens here, and reads its tab from ui_tab_file: what tt _notify's reload and enter act on.
@@ -182,8 +184,8 @@ ui_order_rows() {
         END {
             for (i = 1; i <= n; i++) {
                 s = names[i]
-                agents = count(s, "blocked", "\033[31m⚠\033[0m") count(s, "working", "\033[33m…\033[0m") \
-                    count(s, "done", "\033[32m✓\033[0m")
+                agents = count(s, "blocked", "\033[31m⚠\033[0m") count(s, "asking", "\033[1;35m?\033[0m") \
+                    count(s, "working", "\033[33m…\033[0m") count(s, "done", "\033[32m✓\033[0m")
                 win = sprintf("\033[2m%2d window%s\033[0m", windows[s], windows[s] == 1 ? " " : "s")
                 if (s == grab) row = sprintf("\033[1;33m▶ %-" w "s\033[0m", s)
                 else row = sprintf("  %-" w "s", s)
@@ -221,11 +223,13 @@ ui_header() {
     printf '%s \033[2malt-1..5 or ctrl-h/ctrl-l: tab\033[0m' "$out"
 }
 
-# ui_footer <tab>: the tab's keys.
+# ui_footer <tab>: the tab's keys; on find, under them, each repo whose pull requests GitHub last failed to give, and
+# why. Without parentheses, which would end fzf's change-footer(...).
 ui_footer() {
     case $1 in
     find)
         echo '0-9 a-z: go  enter: go  /: search  ctrl-o: open PR  ctrl-x: kill row  ctrl-s: kill session  esc: close'
+        prs_errors | tr -d '()' | sed $'s/^/\033[31mno pull requests for /; s/$/\033[0m/'
         ;;
     agents)
         local m
@@ -461,7 +465,7 @@ ui_serve() {
 
 # ui_open [tab] [client] [pane]: shows the ui on the tab (find by default), for the client and the pane it was opened
 # from (the current ones by default), starting it if it isn't running. On a client in the ui already, only the tab
-# changes.
+# changes. Pull requests over a minute old are fetched again, and the rows reload when they're in.
 ui_open() {
     local which=${1:-find} client=${2:-} pane=${3:-} on_ui width a
     [ -n "${TMUX:-}" ] || [ -n "$client" ] || die "ui runs in tmux"
@@ -477,4 +481,5 @@ ui_open() {
     # fzf may be starting again.
     ui_post "$a" || { ui_start --wait && ui_post "$a"; }
     [ "$on_ui" = 1 ] || tmux switch-client -c "$client" -t "=$ui_session:"
+    prs_refresh_bg
 }

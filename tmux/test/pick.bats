@@ -28,17 +28,19 @@ rule() { printf '─%.0s' $(seq "$1"); }
 @test "a session, its windows and the panes of a split one, as a tree, each with its most urgent state" {
     agent_in "$orch" "done"
     agent_in "$task" blocked
+    # How long each has been in its state: two minutes, three hours.
+    tmux set -p -t "$orch" @agent_since $(($(date +%s) - 120)) \; set -p -t "$task" @agent_since $(($(date +%s) - 10800))
     tmux select-pane -t "$task" -T '✳ Fix the login'
     shell=$(tmux split-window -d -P -F '#{pane_id}' -t "$task" -c "$tmp/app")
     run find_rows
     assert_success
     assert_equal "$(plain <<<"$output" | tr '\t' '|')" "$(tag app session_id)|⚠ app $(rule 37) 2 windows
-$(tag app:0 window_id)|✓ ├─ 0 orch ◆     done     app  app:0
-$(tag app:1 window_id)|⚠ └─ 1 task task  blocked  Fix the login  app:1
-$task|⚠    ├─ .0        blocked  Fix the login  app:1.0
-$shell|     └─ .1        bash     app  app:1.1
+$(tag app:0 window_id)|✓ ├─ 0 orch ◆     done 2m     app  app:0
+$(tag app:1 window_id)|⚠ └─ 1 task task  blocked 3h  Fix the login  app:1
+$task|⚠    ├─ .0        blocked 3h  Fix the login  app:1.0
+$shell|     └─ .1        bash        app  app:1.1
 $(tag keep session_id)|  keep $(rule 36) 1 window
-$(tag keep:0 window_id)|  └─ 0 bash       bash     home  keep:0"
+$(tag keep:0 window_id)|  └─ 0 bash       bash        home  keep:0"
 }
 
 @test "a session's row, and a split window's, hold what's under them out of sight, so a search keeps them" {
@@ -77,6 +79,28 @@ $(tag keep:0 window_id)|  └─ 0 bash       bash     home  keep:0"
     tmux set -p -t "$task" @agent_seen 1
     run find_rows
     assert_line --index 2 --partial $'\033[2m✓\033[0m └─ 1'
+}
+
+@test "an agent asking a question: a magenta ? until looked at, then a dim one; above done, below blocked" {
+    agent_in "$task" asking
+    agent_in "$orch" "done"
+    run find_rows
+    assert_line --index 0 --partial $'\033[1;35m?\033[0m \033[1m'app
+    assert_line --index 2 --partial $'\033[1;35m?\033[0m └─ 1'
+    tmux set -p -t "$task" @agent_seen 1
+    run find_rows
+    assert_line --index 2 --partial $'\033[2m?\033[0m └─ 1'
+    assert_line --index 0 --partial $'\033[32m✓\033[0m \033[1m'app
+}
+
+@test "a task's pull request, from its window's tag, in a column of its own" {
+    eventually runs "$task" claude
+    tmux set -w -t app:1 @tt_pr '482 draft fail changes'
+    run find_rows
+    assert_success
+    assert_line --index 2 --partial $'\033[2m#482 draft\033[0m \033[31m✗\033[0m \033[31mchanges requested\033[0m  task'
+    # The other windows' rows leave the column blank.
+    plain <<<"$output" | grep -q '├─ 0 orch ◆     claude   *app  app:0'
 }
 
 @test "the preview of a pane is what it shows, without the blank lines below" {
