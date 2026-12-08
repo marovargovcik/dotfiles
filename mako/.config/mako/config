@@ -1,3 +1,8 @@
 # Notifications go to the Acer, matched by connector name only (mako can't
 # match by identifier). If DP-3 isn't connected, they follow the focused output.
 output=DP-3
+
+# The font sway's bar and foot use; mako's default is monospace 10.
+font=Hack Nerd Font 11
+# Wide enough that tt's "session: task — ⚠ waiting on you" stays on one line.
+width=400

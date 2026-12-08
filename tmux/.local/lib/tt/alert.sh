@@ -57,18 +57,18 @@ asks() {
 }
 
 # alert <state> <said>: the notification that the agent in $TMUX_PANE is in the state (blocked, asking or done):
-# its session and task (or window), and a line of what it said: the question it ends on when it asks, else the
-# first. Waiting on its person is critical, done normal. Silent without notify-send. In the background, so the hook
-# doesn't wait on it.
+# "session/task: state" (a window without a task by its name), in words, as mako's bold monospace draws ✓ and —
+# oddly, then a line of what it said: the question it ends on when it asks, else the first. Waiting on its person
+# is critical, done normal. Silent without notify-send. In the background, so the hook doesn't wait on it.
 alert() {
     command -v notify-send >/dev/null || return 0
     local state=$1 said=$2 sname where label line urgency=normal f id=
     IFS=$us read -r sname where < <(tmux display -p -t "$TMUX_PANE" \
         "#{session_name}$us#{?#{@task},#{@task},#{?#{==:#{@role},orchestrator},orch,#{window_name}}}")
     case $state in
-    blocked) label='⚠ waiting on you' urgency=critical ;;
-    asking) label='? asks you' urgency=critical ;;
-    *) label='✓ done' ;;
+    blocked) label='waiting on you' urgency=critical ;;
+    asking) label='asks you' urgency=critical ;;
+    *) label='done' ;;
     esac
     if [ "$state" = asking ]; then line=$(plain_line last <<<"$said"); else line=$(plain_line first <<<"$said"); fi
     [ -n "$line" ] || line=$label
@@ -81,7 +81,7 @@ alert() {
     setsid -f bash -c '
         action=$(notify-send --id-fd=3 -a tt -u "$1" ${2:+-r "$2"} -A default=Go "$3" "$4" 3>"$5") || exit 0
         [ "$action" != default ] || exec "$6" _goto "$7"' \
-        _ "$urgency" "$id" "$sname: $where — $label" "${line:0:200}" "$f" "$src" "$TMUX_PANE" \
+        _ "$urgency" "$id" "$sname/$where: $label" "${line:0:200}" "$f" "$src" "$TMUX_PANE" \
         </dev/null >/dev/null 2>&1
 }
 
