@@ -311,6 +311,11 @@ jq 'reduce (["SessionStart", null, "start"], ["UserPromptSubmit", null, "working
         + [{hooks: [{type: "command", command: "tt state \($s)", timeout: 5}]} + if $m then {matcher: $m} else {} end])' \
     "$f" > "$f.new" && mv "$f.new" "$f"
 
+# Firefox MCP server for every project. It drives its own persistent profile,
+# never the everyday one, so its logins survive between runs; the slim preset
+# leaves out script evaluation.
+claude mcp remove -s user firefox 2>/dev/null; claude mcp add -s user firefox -- npx -y @mozilla/firefox-mcp@latest --tool-preset slim --profile-path ~/.firefox-mcp/profile
+
 # Codex: the first one asks to trust tt's hooks, and each repo (its worktrees
 # follow); trust both.
 codex login
