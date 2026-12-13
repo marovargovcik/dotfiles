@@ -77,5 +77,6 @@ places() {
 # places_cmd <ticket|path|repo>: the places as a table.
 places_cmd() {
     [ -n "${1:-}" ] || die "places needs a ticket key, path or repo name"
+    mux_reachable
     places "$1" | column -t -s"$tab" || die "no place for $1"
 }

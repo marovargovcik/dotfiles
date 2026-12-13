@@ -62,6 +62,20 @@ closed    nux-12-signup  -  $TT_WORKTREES/app/nux-12-signup"
     assert_output "tt: no place for NUX-99"
 }
 
+@test "no tmux server: nothing to find" {
+    stop_tmux
+    run "$tt" places NUX-12
+    assert_failure 1
+    assert_output "tt: no place for NUX-12"
+}
+
+@test "a tmux that can't be reached is an error, not an empty result" {
+    stub tmux 'echo "error connecting to /private/tmp/tmux-501/default (Operation not permitted)" >&2; exit 1'
+    run "$tt" places NUX-12
+    assert_failure 3
+    assert_output "tt: can't reach tmux: error connecting to /private/tmp/tmux-501/default (Operation not permitted)"
+}
+
 @test "places needs something to look for" {
     run "$tt" places
     assert_failure

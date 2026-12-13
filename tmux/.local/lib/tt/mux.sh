@@ -13,6 +13,19 @@ mux_project() {
         awk -F'\t' -v r="$1" '$2 == r { print $1; exit }' || true
 }
 
+# mux_reachable: returns when tmux answers, or has no server (nothing to find, not an error); otherwise prints
+# tmux's error and exits 3. The lookups hide tmux's errors, so a server they can't reach (Claude Code's sandbox
+# denies the socket) would look like one with nothing on it.
+mux_reachable() {
+    local err
+    err=$(tmux list-sessions 2>&1 >/dev/null) && return 0
+    case $err in
+    *"no server running"* | *"(No such file or directory)"* | *"(Connection refused)"*) return 0 ;;
+    esac
+    echo "tt: can't reach tmux: $err" >&2
+    exit 3
+}
+
 # mux_session_name <root>: a free session name for a repo. tmux names can't hold . or :, and must be unique.
 mux_session_name() {
     local base=${1##*/} name n=1

@@ -19,7 +19,9 @@
 #   tt restore [-p prompt] <key>       the newest archived task whose branch has key: same path, same branch,
 #                                      the agent resuming on prompt
 #   tt places <ticket|path|repo>       where a request belongs, most specific first: this, task, archived,
-#                                      closed (worktree with no window), session, shell
+#                                      closed (worktree with no window), session, shell. Exits 1 with
+#                                      "no place" when nothing matches, 3 with tmux's error when tmux can't be
+#                                      reached (Claude Code's sandbox denies its socket)
 #   tt send <pane> <hand-off>          prompts the pane's agent, or starts one there; refuses a blocked pane
 #   tt read <pane> [lines]             what the pane shows, plus its scrollback
 #   tt order [<session> <up|down>]     the order tt ui's find lists sessions in (saved by name, the rest after in
@@ -141,7 +143,7 @@ _ui-archive) ui_archive "${@:2}" ;;
 _ui-restore) ui_restore "$2" ;;
 _ui-key) ui_key "${@:2}" ;;
 *)
-    sed -n '5,41s/^# \{0,1\}//p' "$0" >&2
+    sed -n '5,43s/^# \{0,1\}//p' "$0" >&2
     exit 2
     ;;
 esac
